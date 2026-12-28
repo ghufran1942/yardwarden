@@ -1,0 +1,366 @@
+# Architecture: my-feature
+
+`D-n` is a design decision of this file. `D0` to `D12` and `A1` to `A46` are entries of `decisions.md`.
+"Start value" has the meaning that `decisions.md` gives it.
+
+## Scope
+
+Yardwarden version 1.0: eleven services, nine hardware adapters, web pages, a training worker, and cluster and update tools for home video security. The design covers all 13 build steps of S1. A paid cloud service, calls to the police, identification of strangers by face and training from zero are not included (S1-X02 to S1-X05).
+
+## Sources
+
+| Digest items | What they determine |
+| --- | --- |
+| S1 (all items) | Scope, services, rules, values, build order |
+| S8-F01, S8-C05, S8-C06, S8-R03, S8-R04, S8-R09, S8-R11, S8-X02 | Track matching |
+| S13-I09, S13-I10, S13-C09, S13-I26, S13-R02, S13-X05 | YOLO26 output decoding |
+| S12-R30, S12-X06, S12-R44 | Speed and accuracy measured on the same model file |
+| S11-F06, S11-F15, S11-F16, S11-R01, S11-R22 | Camera check measures |
+| S2-F01, S2-C15, S2-R24, S2-R49, S2-X02 | Group size control |
+| S3-D03, S3-R03, S3-R11, S4-F13, S8-D06 | Comparison of face and appearance vectors |
+| S5-R01, S5-R07, S5-C02 | Sound model input and output |
+| S7-F12, S7-I09, S7-R27, S7-R31 | Event search by text |
+| S14-R58 | The witness stores the etcd log (A38) |
+
+`conflicts.md` entries that affect this goal: CF-001 to CF-058. Each has a result in `decisions.md`. No entry is unresolved. CF-059 to CF-259 concern helper documents only and do not affect the design, except CF-192 to CF-205 and CF-132, which D-20 and D-9 of this file avoid.
+
+## Constraints
+
+| Subject | Constraint | Source |
+| --- | --- | --- |
+| Languages | Rust for services, adapters and tools; Python for the worker; TypeScript for the pages | D2, `docs/adr/0001` |
+| Recordings | Raw copy of the camera stream, never masked, never encoded again | D4, `docs/adr/0002`, S1-R115 |
+| First hub | Linux x86, 4 or more cores, no accelerator, one RTSP camera with two streams | D3 |
+| External programs | go2rtc, FFmpeg, an MQTT broker, PostgreSQL, Patroni, etcd, chrony | S1-R04, S1-R113, S1-X19, S1-R173 |
+| Votes | No own voting or database copy code | S1-X19 |
+| Licence | Repository AGPL-3.0; each dependency compatible | S1-X43 |
+| Model files | Supplied only with a licence that permits free use and sharing | D7 |
+| Internet | Detection, rules and recording work with none | S1-R52 |
+| Compatibility | Two versions that follow each other work together | S1-R179 |
+| Speed | Values S1-C01 to S1-C15; time targets S1-C46 to S1-C49 | A1 |
+| Repository | No product code exists. No existing public interface has callers | `git ls-files` |
+
+## Components
+
+| Prefix | Component | Owns | Responsibility | Kind |
+| --- | --- | --- | --- | --- |
+| C | Types | `crates/types/` | IDs, units, messages, topics, settings, problems | pure |
+| R | Rules library | `crates/rules/`, `tools/ruletest/` | Tracker, zones, rules, reasons, levels, routines, schedules, rule test | pure; the tool is effectful |
+| F | Model families | `crates/families/` | Input scaling, output decoding, NMS, filters, catalog entries | pure |
+| A | Adapters | `crates/adapter-api/`, `crates/adapters/` | Adapter traits, conformance suite, nine adapters | effectful |
+| K | Service kit | `crates/kit/`, `crates/framebus/` | Bus, HTTP base, health, logs, keys, clock, spool, lease, frame bus | effectful |
+| S | Store | `crates/store/` | Schema, migrations and queries for SQLite and PostgreSQL | effectful |
+| V | Stream service | `services/stream/` | go2rtc control, camera connection, discovery, talk channel, movement commands | effectful |
+| P | Recorder | `services/recorder/` | Files, pre-buffer, retention, disk protection, NAS copy, fingerprints | effectful; `plan.rs`, `space.rs` pure |
+| M | Motion service | `services/motion/` | Decode, masks, motion level, regions, rate, camera check | effectful; `level.rs`, `regions.rs`, `rate.rs`, `tamper.rs` pure |
+| D | Detection service | `services/detection/` | Model host, frame groups, accelerator choice, overflow, pose, test image | effectful; `group.rs`, `share.rs` pure |
+| E | Event engine | `services/engine/` | Runs the rules library on live detections, saves events, publishes tracks | effectful |
+| N | Enrichment service | `services/enrichment/` | Best frame, faces, plates, appearance, sound, text search vectors, summaries | effectful |
+| H | Web and API | `services/api/`, `docs/api/` | HTTP API, sign-in, roles, settings, activity log, backup, evidence, live events | effectful |
+| O | Coordinator | `services/coordinator/` | Camera assignment, load balance, health view, cluster state, clocks, outside watch | effectful; `balance.rs`, `survive.rs`, `estimate.rs` pure |
+| L | Alert service | `services/alert/` | Alert list, paths, response, second check, Home Assistant | effectful; `decide.rs` pure |
+| B | Playback service | `services/playback/` | Timeline, video, clips, previews, burn-in copy | effectful; `bars.rs` pure |
+| Q | Model service | `services/models/` | Catalog, files, labels, jobs, comparison, approval, rollback | effectful; `score.rs` pure |
+| W | Web pages | `web/` | Browser and phone pages | effectful; `web/src/logic/` pure |
+| T | Training worker | `worker/` | Training on a separate computer | effectful; `split.py`, `coco.py` pure |
+| U | Device agent and deployment | `crates/agent/`, `deploy/` | Compose, native install, restart, updates, shared address, disk health, broker, etcd and Patroni set-up | effectful |
+| X | System tests and test tools | `tests/`, `tools/livetest/` | Pipeline test, simulated cameras, failure tests, live test report | effectful |
+| Z | Guardrails | `ci/`, `tools/archtest/`, root manifests, `.devteam/config`, `.github/workflows/` | Checks | effectful |
+
+The eleven services are V, P, M, D, E, N, H, O, L, B, Q (S1-R98). The device agent is a host program, not a service.
+
+### Module map
+
+The guardrails chain creates each crate, its dependencies and each module file below as an empty module. Later chains fill the files (D-1).
+
+| Crate | Modules |
+| --- | --- |
+| `crates/types/src/` | `ids`, `time`, `geometry`, `detection`, `track`, `zone`, `event`, `mode`, `motion`, `camera`, `settings`, `capacity`, `health`, `alert`, `model`, `label`, `user`, `cluster`, `evidence`, `secret`, `topic`, `msg`, `names`, `tensor`, `problem` |
+| `crates/rules/src/` | `tracker/{mod,kalman,assign,byte}`, `feet`, `zones`, `approach`, `fence`, `head`, `peek`, `join`, `cross`, `reason`, `level`, `routine`, `schedule`, `engine`, `replay` |
+| `crates/families/src/` | `letterbox`, `nms`, `filter`, `manifest`, `yolo26`, `rfdetr`, `yolox`, `user`, `pose`, `embed` |
+| `crates/adapter-api/src/` | `report`, `infer`, `decode`, `registry`, `conformance` |
+| `crates/adapters/<name>/src/` | `infer`, `decode`, `report`, `sys` for `cpu`, `nvidia`, `intel`, `apple`, `jetson`, `amd`, `coral`, `hailo`, `rockchip` |
+| `crates/kit/src/` | `bus`, `http`, `health`, `log`, `config`, `clock`, `crypto`, `ids`, `spool`, `lease`, `notify`, `proc` |
+| `crates/framebus/src/` | `ring`, `unix`, `tcp`, `frame` |
+| `crates/store/src/` | `db`, `settings`, `users`, `sessions`, `cameras`, `zones`, `events`, `tracks`, `segments`, `motion`, `alerts`, `labels`, `models`, `jobs`, `audit`, `routines`, `guests`, `devices`, `people`, `search`, `saves` |
+| `services/stream/src/` | `go2rtc`, `status`, `times`, `discover`, `probe`, `talk`, `ptz`, `run` |
+| `services/recorder/src/` | `writer`, `prebuffer`, `plan`, `space`, `sweep`, `volume`, `nas`, `fingerprint`, `clips`, `stills`, `index`, `run` |
+| `services/motion/src/` | `level`, `mask`, `regions`, `rate`, `tamper`, `probe`, `stills`, `run` |
+| `services/detection/src/` | `host`, `group`, `share`, `overflow`, `pose`, `selftest`, `serve`, `measure`, `run` |
+| `services/engine/src/` | `live`, `persist`, `tracks`, `selftest`, `follow`, `learn`, `run` |
+| `services/enrichment/src/` | `best`, `faces`, `plates`, `appearance`, `sound`, `vectors`, `summary`, `run` |
+| `services/api/src/` | `app`, `auth`, `openapi`, `live`, `routes/{session,video,playback,cameras,zones,events,modes,alerts,users,guests,settings,recording,models,labels,jobs,workers,people,search,ruletest,setup,cluster,health,backup,audit,evidence,talk,routines,community,internal,enrich,devices}`, `pages`, `backup`, `evidence`, `run` |
+| `services/coordinator/src/` | `assign`, `balance`, `estimate`, `survive`, `health`, `clock`, `switch`, `outside`, `rollout`, `run` |
+| `services/alert/src/` | `outbox`, `decide`, `push`, `email`, `local`, `respond`, `second_check`, `hass`, `daily`, `run` |
+| `services/playback/src/` | `timeline`, `bars`, `stream`, `convert`, `preview`, `clip`, `burnin`, `run` |
+| `services/models/src/` | `catalog`, `fetch`, `upload`, `deploy`, `labels`, `jobs`, `score`, `compare`, `approve`, `run` |
+| `crates/agent/src/` | `restart`, `update`, `address`, `disk`, `install`, `native`, `join`, `migrate`, `standby`, `run` |
+
+Each service crate has a library and one `main.rs`. `run.rs` starts the modules of the service (D-42).
+The web package has `web/src/pages/`, `parts/`, `logic/`, `api/`, `text/`. The worker package has `client`, `main`, `coco`, `split`, `job`, `train_yolo`, `train_rfdetr`, `export`.
+
+## Interfaces
+
+No interface exists before this design, so no caller observes a present behaviour. Each interface below is public between components. All other items are private to their crate.
+
+### Types (`yw-types`)
+
+| Type | Shape |
+| --- | --- |
+| `CameraId`, `DeviceId`, `UserId`, `ZoneId`, `ModelId`, `JobId` | UUID version 7, lower-case text |
+| `EventId` | UUID version 8 from the first 16 bytes of SHA-256 of `camera_id|person_track_start_us` (D-8) |
+| `TrackId` | `camera_id` plus a 64-bit number that starts at the track start time in microseconds |
+| `Instant` | Signed 64-bit UTC microseconds. JSON: integer |
+| `Seconds`, `Millis` | Non-negative durations |
+| `Fps` | 1 to 30 (S1-C50) |
+| `Score` | 0.0 to 1.0 |
+| `Percent` | 0 to 100 |
+| `NormBox` | `{left, top, right, bottom}`, each 0.0 to 1.0, `left < right`, `top < bottom` (A16) |
+| `Detection` | `{label, score, box}` (S1-I32) |
+| `Zone` | `{id, camera_id, kind, name, points[], inward?, facing_deg?, door_id?}`; `kind` = `door`, `approach`, `yard`, `window`, `fence`, `mask` (A23) |
+| `Mode` | `home`, `away`, `night` |
+| `EventKind` | `approach`, `fence_crossing`, `peeking` |
+| `Level` | `record_only` < `notify` < `urgent` |
+| `Problem` | RFC 9457 object plus `fields[]` |
+| `Secret<T>` | Prints `[redacted]` |
+
+### Bus messages (MQTT 5, JSON, UTF-8)
+
+Prefix `yw/v1/`. Each message has `schema` (integer), `at` (`Instant`) and `device`. Consumers ignore unknown fields.
+
+| Topic | From -> to | QoS | Retained | Payload fields |
+| --- | --- | --- | --- | --- |
+| `camera/{camera}/status` | V -> all | 1 | yes | `state` (`online`, `offline`, `wrong_password`, `no_low_stream`), `fps`, `width`, `height`, `codec`, `since` |
+| `camera/{camera}/motion` | M -> H, W | 0 | no | `second`, `level` |
+| `camera/{camera}/detections` | D -> E, N | 0 | no | `frame_time`, `model`, `full_frame`, `detections[]`, `heads[]` |
+| `camera/{camera}/tracks` | E -> M, W | 0 | no | `frame_time`, `tracks[] {track, box, label, score, zones[]}` |
+| `camera/{camera}/health` | M -> O, L | 1 | yes | `problem` (`none`, `dark`, `focus`, `moved`), `reference` (`day`, `night`) |
+| `camera/{camera}/sound` | N -> E, L | 1 | no | `label`, `score`, `start`, `end` |
+| `event/{event}` | E -> L, N, P, W | 1 | no | `event`, `camera`, `state` (`open`, `closed`), `revision`, `kinds[]`, `start`, `end`, `reason`, `track` |
+| `enrich/{event}` | N -> L, E | 1 | no | `known_person`, `plate`, `match`, `summary` |
+| `alert/{event}` | L -> all | 1 | no | `event`, `level`, `camera_name`, `reason`, `late`, `revision` |
+| `mode` | H -> all | 1 | yes | `mode`, `until`, `source` |
+| `mode/set` | any client -> H | 1 | no | `mode` |
+| `settings` | H -> all | 1 | yes | `revision` |
+| `assign/{camera}` | O -> V, P, M, D | 1 | yes | `video_device`, `second_recorder`, `detect_device`, `epoch` |
+| `device/{device}/report` | D, P -> O | 0 | no | `capacity`, `load`, `free_bytes`, `adapters[]`, `cameras[]`, `clock_offset_ms` |
+| `service/{device}/{service}/health` | all -> O | 0 | no | `ok`, `check`, `output_age_ms`, `version` |
+| `service/{device}/{service}/restart` | O -> U | 1 | no | `reason` |
+| `warning` | all -> L, H | 1 | no | `code`, `subject`, `text`, `urgent` |
+
+### Frame bus
+
+| Item | Shape |
+| --- | --- |
+| Producer, consumer | M, D on the same device |
+| Linux | Unix socket `/run/yardwarden/frames.sock` for headers; shared memory ring for pixels |
+| Mac with a native detection service | TCP on the loopback address, port 7431, same headers, pixels follow the header |
+| `FrameHeader` | `{camera, frame_time, seq, width, height, format, regions[], full_frame, handle}` |
+| `format` | `rgb24`, `nv12`, or `device` when both adapters share device memory (S1-R217) |
+| Rule | The ring has 3 slots for each camera. A new frame replaces the oldest one that no consumer holds (S1-R209) |
+
+### Adapter traits (`yw-adapter-api`)
+
+```rust
+pub trait InferenceAdapter: Send + Sync {
+    fn report(&self) -> AdapterReport;
+    fn load(&self, artifact: &ModelArtifact) -> Result<Box<dyn LoadedModel>, AdapterError>;
+}
+pub trait LoadedModel: Send {
+    fn run(&mut self, batch: &TensorBatch) -> Result<Vec<Tensor>, AdapterError>;
+}
+pub trait DecodeAdapter: Send + Sync {
+    fn report(&self) -> AdapterReport;
+    fn open(&self, source: &StreamSource, spec: &FrameSpec) -> Result<Box<dyn FrameSource>, AdapterError>;
+}
+pub trait FrameSource: Send {
+    fn next_frame(&mut self) -> Result<Option<Frame>, AdapterError>;
+}
+pub fn register(registry: &mut Registry);   // one for each adapter crate
+```
+
+`AdapterReport`: `{id, device, free_memory_bytes, families[], formats[], measured_dps, can_train, experimental, shares_frames}` (S1-I33). `AdapterError`: `Unavailable`, `Unsupported {what}`, `OutOfMemory`, `Failed {detail}`.
+
+### HTTP API
+
+Base `/api/v1`. JSON. Session cookie `yw_session` or `Authorization: Bearer`. Lists use `?cursor=&limit=`. The contract files are `docs/api/<group>.json`, one for each route group; `/api/v1/openapi.json` serves the joined document (A7, D-41).
+
+| Route group | Methods | Permission |
+| --- | --- | --- |
+| `/session` | POST, DELETE, GET | public, any role |
+| `/setup/{discover,test-camera,suggest-zones,finish}` | POST | owner; before the first owner exists: public with the setup code |
+| `/cameras`, `/cameras/{id}`, `/cameras/{id}/{rate,load,reference}` | GET, POST, PATCH, DELETE | read: viewer, guest (selected cameras); write: owner |
+| `/cameras/{id}/zones` | GET, PUT | read: viewer, guest; write: owner |
+| `/cameras/{id}/live` | GET (WebRTC, MSE exchange) | viewer, guest |
+| `/cameras/{id}/talk` | POST, DELETE | viewer |
+| `/cameras/{id}/move` | POST | owner |
+| `/live` | GET (WebSocket: motion, tracks, events, status) | viewer, guest |
+| `/events`, `/events/{id}`, `/events/{id}/{save,mark,images}` | GET, PATCH, PUT, DELETE | read and mark: viewer; save and delete: owner |
+| `/modes`, `/modes/schedule` | GET, PUT | read: viewer; change: viewer, guest if permitted; schedule: owner |
+| `/alerts`, `/alerts/{paths,subscriptions,test}` | GET, PUT, POST | read, subscribe: viewer, guest if permitted; paths: owner |
+| `/recording/{settings,estimate,days}` | GET, PUT, POST, DELETE | read: viewer; write: owner |
+| `/playback/{timeline,video,preview,clip}` | GET, POST | viewer; guest if permitted; clip download: owner |
+| `/models`, `/models/{id}/{select,compare,approve,rollback}` | GET, POST | read: viewer; write: owner |
+| `/labels`, `/jobs`, `/workers` | GET, POST, PATCH, DELETE | owner |
+| `/worker/{pair,next,data,progress,result}` | POST, GET | worker token |
+| `/people`, `/routines`, `/community` | GET, POST, DELETE | owner |
+| `/search` | GET | viewer |
+| `/rule-tests` | POST, GET | owner |
+| `/cluster`, `/cluster/{switch,test-switch,join}`, `/health` | GET, PUT, POST | owner; `/health` read: viewer |
+| `/users`, `/guests`, `/activity`, `/backup`, `/evidence` | GET, POST, DELETE | owner |
+| `/evidence/key` | GET | public |
+| `/internal/v1/{segments,motion-levels,settings,devices,saves,people,vectors}` | GET, POST | device token |
+
+Detection service, device token: `POST /infer/v1/regions` with JPEG parts and a JSON header; answer: `Detection` list for each part (S1-I13).
+
+Recorder and motion service, device token: `GET /stills/v1/{camera}?at=<us>`. The answer is a raw JPEG of the frame nearest to `at`, or 404 when `at` is out of the last 10 s (D-40).
+
+Routes of other services, called with a device token over `kit::http`. No service crate imports another one (ST-52).
+
+| Service | Routes |
+| --- | --- |
+| Stream | `POST /v1/exchange/{camera}`, `POST /v1/discover`, `POST /v1/test`, `POST /v1/talk/{camera}`, `POST /v1/move/{camera}` |
+| Recorder | `GET /stills/v1/{camera}`, `POST /v1/clips/{event}`, `GET /v1/files/{name}`, `DELETE /v1/days/{day}` |
+| Motion | `GET /stills/v1/{camera}` |
+| Detection | `POST /infer/v1/regions`, `POST /v1/check-model` |
+| Enrichment | `POST /v1/text-vector` |
+| Coordinator | `POST /v1/switch`, `GET /v1/survive` |
+| Alert | `POST /v1/test-alert` |
+| Playback | `GET /v1/timeline`, `GET /v1/video`, `GET /v1/preview`, `POST /v1/clip`, `POST /v1/burn-in` |
+| Model | `/v1/catalog`, `/v1/upload`, `/v1/labels`, `/v1/jobs`, `/v1/approve` |
+
+Status codes: 200, 201, 202, 204, 400 (shape), 401, 403, 404, 409 (state), 413, 422 (value), 429, 500, 503.
+
+### Database
+
+One schema for SQLite and PostgreSQL. Instants are `BIGINT` microseconds. IDs are `TEXT`. Structured values are JSON text.
+
+| Migration file | Tables |
+| --- | --- |
+| `0001_base.sql` | `settings`, `devices`, `cameras`, `zones`, `events`, `event_triggers` |
+| `0002_media.sql` | `segments`, `motion_minutes`, `clips`, `volumes` |
+| `0003_tracks.sql` | `tracks`, `track_chunks` |
+| `0004_users.sql` | `users`, `sessions`, `guests`, `tokens`, `activity` |
+| `0005_alerts.sql` | `alerts`, `deliveries`, `subscriptions`, `schedules`, `warnings` |
+| `0006_models.sql` | `models`, `model_files`, `labels`, `label_images`, `jobs`, `comparisons` |
+| `0007_enrich.sql` | `people`, `faces`, `plates`, `sounds`, `vectors`, `routines` |
+
+### Files
+
+| Item | Path or format |
+| --- | --- |
+| Recording file | `<volume>/<camera_id>/<YYYY-MM-DD>/<HH>/<start_us>_<device_id>_<high or low>.mp4`, fragmented MP4, 10 s (A8), UTC folders |
+| Event clip, snapshot | `<volume>/events/<event_id>/<device_id>_clip.mp4`, `snapshot.jpg`, `best.jpg` |
+| Volume marker | `<volume>/.yardwarden-volume` with the volume ID (S1-X16) |
+| Model file | `<data>/models/<model_id>/<version>/model.onnx`, `manifest.json`, converted files in `<adapter_id>/` |
+| Evidence package | ZIP: `original/`, `copy.mp4`, `info.txt`, `manifest.json` (SHA-256 of each file), `manifest.sig` (Ed25519) |
+| Backup | `age` file with a password; content: tar of `backup.json`, database rows, labels, models |
+| Label data | COCO JSON plus image files (S1-I67) |
+
+### Model catalog entry (`manifest.json`)
+
+`{id, family, task, version, size, licence, licence_url, sha256, url?, supply, input {width, height, layout, scale, mean, std}, output {layout, names[]}, labels[], score_low, score_high, match_limit?, training}`. `supply` = `platform` or `user_file`.
+
+| Task | Model | Licence basis | `supply` | On by default |
+| --- | --- | --- | --- | --- |
+| Detection | YOLO26 nano, small, medium | AGPL-3.0, S1-I52 | platform | nano (A5) |
+| Detection | RF-DETR nano, small, medium, large | Apache-2.0, S1-I53 | platform | no |
+| Detection | YOLOX nano, tiny, small | Apache-2.0, S1-I54 | platform | no |
+| Pose | YOLO26 nano pose | AGPL-3.0, S1-I52, S13-I02 | platform | with peeking |
+| Face detection | YuNet | MIT, publisher licence file | platform | no |
+| Face vector | SFace | Apache-2.0, publisher licence file | platform | no |
+| Text search | CLIP ViT-B/32 (LAION-2B) | MIT, publisher model card. The card calls surveillance use out of scope; this is advice of the publisher, not a licence term | platform | no |
+| Sound | CNN14 (S5-I01) | not confirmed at the publisher | user_file | no |
+| Plate detection, plate text | none selected | not confirmed | user_file | no |
+| Appearance | OSNet (S4-I01) | not confirmed for the weights | user_file | no |
+| Second check, summaries | endpoint of the user | the user checks | none | no |
+
+A person changes `user_file` to `platform` only with a licence file in `docs/licences/models/` (D7).
+
+### Service settings from the environment
+
+| Name | Default | Meaning |
+| --- | --- | --- |
+| `YW_DATA` | `/data` | Database, keys, models, spool |
+| `YW_RECORDINGS` | `/recordings` | First recording volume |
+| `YW_BIND` | `127.0.0.1` in the native install, the LAN address in Compose | Address of published ports |
+| `YW_BUS_URL` | `mqtt://broker:1883` | Broker |
+| `YW_DB_URL` | `sqlite:///data/yardwarden.db` | Database (A4) |
+| `YW_HUB_URL` | `http://api:8080` | Hub address for other devices |
+| `YW_DEVICE_ID` | created at the first start, kept in `YW_DATA` | Device |
+| `YW_LOG` | `info` | Log level |
+
+All other settings are in the database and change with no restart.
+
+### Command line
+
+| Program | Commands |
+| --- | --- |
+| `yw-ruletest` | `run --tracks <file> --zones <file> --rules <file>`; prints one JSON line for each event; exit 0 |
+| `yw-livetest` | `record`, `mark`, `report`; `report` exits 1 if a limit of S1-C77 to S1-C81 fails |
+| `yw-agent` | `run`, `install`, `join <address> <code>`, `update`, `status`, `restore <file>` |
+| `yw-worker` | `pair <address> <code>`, `run` |
+
+## Decisions
+
+| D-n | Decision | Alternative rejected | Reason |
+| --- | --- | --- | --- |
+| D-1 | The guardrails chain creates all crates, all dependencies, all lock files and an empty file for each module. | Each chain adds its own crates | Chains that run together must not share `Cargo.toml`, `Cargo.lock` or `lib.rs` |
+| D-2 | The `skeleton` chain is the thin slice of S1 build steps 1 and 2, before the full rules. | Finish build step 1 first | One running path finds interface faults early; the rows of the chain table keep the S1 order as priority |
+| D-3 | Services are libraries with a thin `main.rs`. The pipeline test joins them in one process with a local bus and a set clock. | Test only with containers | A deterministic check with no wall clock |
+| D-4 | An adapter loads its vendor library at run time (`dlopen`). A missing library gives `Unavailable`. | Link at build time | One build with no vendor SDK; S1-R183 needs a fall back to the CPU |
+| D-5 | Only the hub devices open the database: E, H, O, L, Q, and the playback copy of the hub. V, P, M, D, N, and playback copies on other devices use `/internal/v1`. The playback copy of the hub reads the index and asks the device that has the file. | A database connection from each device | S1-X14 keeps the database on the hub disks |
+| D-6 | The recorder and the motion service keep unsent index rows and motion levels in a spool file and send them again. The hub ignores a row that it has. | Send once | S1-R56 |
+| D-7 | An event is one visit of one person at one camera. Each rule that becomes true adds a trigger row with its own kind, time and reason. | One event for each rule | S1-R13 needs separate kinds; S1-R205 and S1-C66 need one alert that is updated |
+| D-8 | The event ID is computed from the camera and the start time of the track. | Random ID | Two active engines give the same ID, so the second alert is rejected (S1-X48) |
+| D-9 | The tracker follows ByteTrack Algorithm 1 with time in seconds, scores 0.1 and 0.6, and IoU limit 0.2 for both associations. A track with no match for more than 2 s (start value) matches again only by place: feet within 1 box height (start value) of the last feet, for 30 s. | Kalman prediction for 30 s | S1-C66; a free prediction of 30 s has no accuracy |
+| D-10 | The approach rule needs a fall of at least 0.1 box heights (start value) over the 1.5 s. | Any fall | Box noise gives small falls |
+| D-11 | Head direction is an angle around the vertical axis: 0 to the camera, 90 to the right side of the image, 180 away. It comes from the nose, eyes and ears. A window has a `facing` arrow, default 180. | Head pose network | A28 |
+| D-12 | The head is visible when 2 or more of the 5 face points have a confidence of 0.5 or more (start value). | One point | One point gives no direction |
+| D-13 | Motion is measured on a grey image of 160 pixels width. A pixel changed when it differs by more than 25 of 255 from a background with a time constant of 5 s. A level below 0.2% is 0. A change of more than 60% of the pixels in one frame resets the background and gives 0. | Full-size difference | Low CPU load on the first hub; all numbers are start values (A21) |
+| D-14 | The camera check compares entropy (dark), gradient sum (focus) and matching edges (moved) with the reference image. The limit is the mean minus 4 standard deviations of at least 20 normal images. A problem is reported after 3 failed checks in a row. | Fixed limits | A34; S11-R01 excludes short events; all numbers are start values |
+| D-15 | A group closes at the maximum group size or after 10 ms. The maximum grows by 1 while the run time is below 100 ms (start value) and falls by 10% above it. | Fixed size | S1-C54; S2-F01, S2-C15 |
+| D-16 | The device agent polls the output check of each local service every 2 s and restarts a service that reports a failure. | Only the coordinator restarts | S1-C12 and S1-C09 must hold with no hub |
+| D-17 | One-copy services take a lease in etcd. The live device with the lowest place in the user's list gets the lease. A service with no lease stays in standby and has no outside effect. | Own votes | S1-X13, S1-X19, S1-R139 |
+| D-18 | With cluster mode off, the lease is always held and etcd is not started. | etcd for one device | S1-R138, S1-R112 |
+| D-19 | The holder of the hub lease adds the shared address to its network card. | External load balancer | S1-R141 |
+| D-20 | Each catalog entry names its output layout. The family code reads only the layouts `yolo26_e2e` (N, 300, 6), `yolo26_dense` (N, n_c + 4, a), `rfdetr`, `yolox` and `pose_e2e`. A test image confirms the order of values at import. | Detect the layout from the shape | S13-I09 does not give the order (CF-195, CF-196) |
+| D-21 | The web pages use React and Vite. The API types are generated from the OpenAPI file. | Hand-written client | ST-33 |
+| D-22 | Live video uses go2rtc WebRTC, with MSE when WebRTC fails, through the API address. | go2rtc port open to the browser | Sign-in applies to each stream (S1-R284) |
+| D-23 | Playback sends fragmented MP4 to Media Source Extensions. A browser with no H.265 gets H.264 from the decode adapter. | HLS | S1-C08, S1-R237 |
+| D-24 | Alerts use Web Push first and email second. Local devices use MQTT or a local HTTP call. | A cloud push service of the project | S1-X02, S1-R169, S1-R171 |
+| D-25 | Until the user sets a secure address, email is the first path. | Refuse alerts | D6, S1-X31 |
+| D-26 | Camera passwords use XChaCha20-Poly1305 with a device key file. User passwords use Argon2id. Backups use `age` with a password. | Own format | S1-X39, S1-R281 |
+| D-27 | Evidence uses SHA-256 for each file and one Ed25519 signature for the list. The check page computes both in the browser. | Upload to a server | S1-R278 lets anyone check; the video stays local (S1-X38) |
+| D-28 | A guest signs in as a user with the role `guest`, a start time, an end time and a camera list. | A link with no sign-in | S1-R284 |
+| D-29 | A saved event has `saved_at` in `events`. The hub counts the bytes of saved events on each volume and refuses a new save at the limit of A43. | Delete the oldest saved event | D10, A43 |
+| D-30 | The recorder makes a clip by a copy of whole files from 10 s before the start to 10 s after the end, cut at key frames. | A new encode | S1-R115, S1-C42 |
+| D-31 | The second check and the summaries call one HTTP endpoint with the chat-completions shape and an image. The user sets the address. The catalog contains no vision-language model. | A built-in model | D7, S1-X42 |
+| D-32 | A package is an object with the label `package`. The built-in models do not have it. The page says that a model with this label is necessary. | Guess from bags | COCO label names (A16) have no package |
+| D-33 | Home Assistant uses MQTT discovery messages. | A plug-in in Python | S1-I05; no fourth code base |
+| D-34 | Rule tests read saved tracks. Tracks are saved at the detection rate in chunks of 60 s. | Save events only | S1-R263, S1-C15 |
+| D-35 | The device agent runs as a host program with systemd or launchd. It has the only rights to restart, update, set the address and read disk health. | Rights for a container | Least privilege; S1-X23 needs a native part on a Mac |
+| D-36 | TLS with a hub-made certificate protects traffic between devices. The traffic inside one Compose network has none. | TLS inside one device | ASVS V12; no gain inside one device |
+| D-37 | The release version is one number for all parts, with the previous minor version supported on the bus and `/internal/v1`. | Version for each service | S1-R295, S1-R179 |
+| D-38 | On a Mac the motion service runs in the container and decodes with FFmpeg. The Apple decode adapter runs only when the user starts the motion service natively. | Motion always native | A3, S1-X23 |
+| D-39 | The community list is a checked JSON file in the repository and in each release. | A server | S1-X02 |
+| D-40 | Snapshots and best frames come from the recorder's 10 s memory in high quality. After 500 ms with no answer the motion service gives the low-resolution still. The recorder keeps this memory in each recording mode. | Send images with each detection message | Bus load; faces and plates need the high-resolution stream; D12 needs raw images |
+| D-41 | Each route group has its own description file. | One file for all routes | Chains that run together must not share a file (D-1) |
+| D-42 | The first step of a service writes `run.rs` and an empty `start` function in each module. Later chains fill the functions. | Each chain edits `run.rs` | Chains that run together must not share a file (D-1) |
+
+## Testing
+
+| Component | Level | Method |
+| --- | --- | --- |
+| C, R, F | Unit and property tests | Tables of inputs, `proptest` with fixed seeds, made-up tracks (D8) |
+| A | Conformance suite | The same suite for each adapter; it is skipped with a report when the device is absent; the CPU adapter always runs |
+| K | Unit and local integration | Local bus, broker on the loopback address, set clock |
+| S | Integration | SQLite in a temporary folder at T0 and T1; PostgreSQL at T2 |
+| V, P, M, D, E, N, O, L, B, Q | Service tests in process | Library calls with the local bus, set clock, fixture clips below 256 KiB, fixture ONNX models |
+| H | Route tests | In-process router, SQLite, role table |
+| W | Component and logic tests | Vitest, Testing Library, axe; Playwright at T2 |
+| T | Unit tests | pytest with a fake trainer; a real short training run at T3 |
+| U | Script and unit tests | Compose file check, agent with a fake runtime; cluster tests at T3 |
+| X | Pipeline test | Fixture clip -> motion -> detection -> engine -> database -> API at T1 |
+
+The full check (T1) runs: format, lint, type check, archtest, all unit and in-process tests of the three languages, the pipeline test, and builds of the workspace and the pages. T1 uses no network except the loopback address. Containers, PostgreSQL, a real broker with go2rtc, and the browser test run at T2. Speed, scale, cluster and long tests run at T3 or by hand on the device list.
