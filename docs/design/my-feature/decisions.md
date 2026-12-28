@@ -122,3 +122,113 @@ These do not block the design.
 | A44 | If a user deletes a day by hand, the platform also deletes the events that started on that day, except saved events. | Keeps the D5 answer for the case that D11 does not cover | Q5, Q11 |
 | A45 | The entry, clip and snapshots of a saved event have no end date. The 90 and 30 days apply only to events that are not saved. | S1-X15 and S1-X09 | Q11 |
 | A46 | If the live test fails, the fix of the rules comes before new chains. Landed work stays and is changed if necessary. | D9 lets both run at the same time | Q9 |
+
+## Revision 1: gaps found during the guardrails chain (2026-12-28)
+
+The architect made these choices. No user decision was necessary. The user permits `cargo install` for missing Rust tools and Docker for others.
+
+Note on G-A7: auto mode denied the command that downloaded actionlint. The step that adds actionlint must not run until the user approves the source.
+
+**G-A1. MQTT client** (closes gap row Z04, TLS)
+- Decision: replace `rumqttc` 0.25.1 with `rumqttc = { package = "rumqttc-v5-next", version = "=0.35.0", default-features = false, features = ["use-rustls-no-provider"] }`. Only `crates/kit/src/bus.rs` uses it.
+- Reason:
+  - `rumqttc` 0.25.1 is the newest upstream release. It pins `rustls-webpki` 0.102.8, and the five advisories are fixed only in 0.103.x. The upstream issue is open: https://github.com/bytebeamio/rumqtt/issues/1067
+  - The fork has licence Apache-2.0 and resolves to `rustls-webpki` 0.103.17. `cargo deny check advisories` gives ok. https://crates.io/crates/rumqttc-v5-next and https://github.com/thehouseisonfire/rumqtt
+- Risk: the fork has 44 stars and often makes releases. The version is therefore exact.
+- Rejected:
+  - `mqtt5` 0.56.0: passes the audit, but adds a second cryptography library (`ring`).
+  - `paho-mqtt`: EPL-2.0 licence and a C library.
+  - `use-native-tls` in `rumqttc`: does not use `rustls` (ST-42).
+- Tested in a scratch crate against the pinned Mosquitto 2.0.23, through a TLS relay:
+
+| Case | Result |
+| --- | --- |
+| Client certificate from the hub CA | Message arrived |
+| No client certificate | Refused |
+| Client certificate from another CA | Refused |
+| Server certificate from another CA | Refused |
+| Broker stopped and started | Message arrived |
+
+- New requirement from the test: this client sends a queued PUBLISH before an earlier SUBSCRIBE. `Bus::subscribe` must return only after the SUBACK, and must subscribe again after a reconnect.
+
+**G-A2. TLS on the broker** (closes the rest of the same row)
+- Decision:
+  - Both sides show a certificate. The hub CA signs one for each device when it joins (U08). This is the meaning of "a client with no hub certificate" in R-591.
+  - Devices use `mqtts://`. Traffic inside one Compose network stays plain (D-36).
+  - The K03 tests put a `tokio-rustls` relay in front of Mosquitto.
+- Reason: `ci/tools.sh` builds Mosquitto with `WITH_TLS=no`, so the test broker has no TLS. The relay needs no OpenSSL.
+- Plan effect: only U08 lists R-591 now. The client part goes to `kit-bus`. The TLS listener of the broker needs a step in a deploy chain.
+
+**G-A3. Time library** (closes gap row Z16)
+- Decision: replace `chrono` and `chrono-tz` with `jiff = { version = "1.1", default-features = false, features = ["alloc", "tzdb-bundle-always"] }`. ST-38 names `jiff`, and its three permitted files stay.
+- Reason:
+  - Both advisories recommend jiff. https://rustsec.org/advisories/RUSTSEC-2026-0543.html and https://rustsec.org/advisories/RUSTSEC-2026-0555.html
+  - Version 1.1.1 has licence "Unlicense OR MIT"; the project uses MIT. https://crates.io/crates/jiff
+  - Its advisory check is ok. No product code uses `chrono` yet.
+- Tested: without `std`, `Timestamp::now()` does not exist, so the pure crates cannot read the clock (ST-21). Zone lookup, both daylight-saving changes and an unknown zone name work.
+- API note: this feature set has no `Timestamp::to_zoned`. Use `TimeZone::to_datetime` and `to_ambiguous_timestamp`.
+- Rejected:
+  - `time`: needs another crate for named zones.
+  - Accept the advisories: keeps two libraries with no maintainer.
+
+**G-A4. SQL text** (closes gap row Z04, ST-17)
+- Decision: in `crates/store/clippy.toml`, add `sqlx::AssertSqlSafe`, `sqlx::QueryBuilder::new` and `sqlx::QueryBuilder::push` to `disallowed-methods`. Also add `sqlx::AssertSqlSafe` to `disallowed-types`.
+- Reason:
+  - The proposal in the gap file is not sufficient. With Clippy 1.100.0, `disallowed-types` finds the import but misses the direct call `sqlx::AssertSqlSafe(s)`. `disallowed-methods` finds both.
+  - `QueryBuilder::new` and `push` also accept any built string. The gap file does not name them.
+- Effect: the store uses fixed SQL text, and optional filters are bound parameters.
+
+**G-A5. Lint tables** (closes gap rows Z03 `[lints]` and Z04 copies)
+- Decision: one archtest file, `tools/archtest/tests/lints.rs`, in a new step after Z13. It asserts:
+  - Each workspace member has `[lints] workspace = true`, except `crates/framebus` and `crates/adapters/*`.
+  - The copied tables there equal the workspace tables, except `unsafe_code`.
+  - Each key of the root `clippy.toml` is in `crates/store/clippy.toml` with the same value.
+- Reason: `cargo metadata` does not show `[lints]`, so the Z11 test cannot see it. A separate step stays below STEP_MAX.
+
+**G-A6. Paths of the test programs** (closes gap row Z02)
+- Decision:
+  - `BUILD_ENV` gets the line `YW_TOOLS=$DEVTEAM_CACHE/tools`.
+  - `ci/check.sh` evaluates `bash ci/tools.sh --env` before the Rust checks.
+  - Tests find programs in `$YW_TOOLS/bin` and `$YW_TOOLS/lib`. If one is missing, the test fails and names `bash ci/tools.sh`. It never skips.
+- Reason: `BUILD_ENV` expands only `$DEVTEAM_SLOT`, `$DEVTEAM_CACHE` and `$HOME`, so it cannot extend `PATH`. CI does not apply `BUILD_ENV`, so the line in `ci/check.sh` is also necessary.
+
+**G-A7. actionlint and test programs in CI** (closes gap row Z15)
+- Decision:
+  - Add actionlint 1.7.12 to `ci/tools.lock` for the three platforms. `ci/check.sh files` runs it on `.github/workflows/*.yml`.
+  - The Proofs of Z15, Z17 and Z18 become `bash ci/check.sh files`.
+  - Each CI job that runs t0 or t1 runs `bash ci/tools.sh` first, with a cache keyed on the hash of `ci/tools.lock`.
+- Reason: it uses the G-17 mechanism, and the user installs nothing. Licence MIT. https://github.com/rhysd/actionlint/releases/tag/v1.7.12
+- Not tested: see BLOCKED ACTION.
+
+**G-A8. Ignored build output** (closes gap row Z03 `.gitignore`)
+- Decision: `.gitignore` gets `/target/`, `node_modules/`, `/web/dist/`, `.venv/` and `__pycache__/` in one step before Z09.
+- Reason: Z09 and Z10 make the other folders, and neither step has `.gitignore` in its Files. The same fault would occur there.
+
+**G-A9. Coverage component** (closes gap row Z17)
+- Decision: the CI jobs that run coverage call `rustup component add llvm-tools`. `ci/coverage.sh` stops and prints that command when the component is absent. `rust-toolchain.toml` does not change.
+- Reason: only coverage needs it. rustup offers it for 1.100.0, and it is not installed on this Mac.
+
+**G-A10. File types in `deploy/mac/`** (closes gap row U07)
+- Decision: U07 names its files and uses only `.plist` and `.sh` there. `ci/check.sh` does not change.
+- Reason: `ci/check.sh` already checks both types, and launchd needs no other type.
+
+### Order of the new steps
+
+- Z01 to Z04 stay as committed, and Z05 continues. Its uncommitted work changes `Cargo.toml` and `Cargo.lock`, so new steps on those files start after its commit.
+- All corrections are new step IDs in `guardrails`.
+
+| New step | Must land before |
+| --- | --- |
+| G-A3 time library | Z07 (playback crate), Z16 |
+| G-A8 ignored output | Z09 |
+| G-A6, G-A7 test programs and actionlint | Z15; G-A6 also before A04 |
+| G-A1 MQTT client | Z16, K03 |
+| G-A4 SQL lints | S01 (first store code) |
+| G-A5 lint table test | End of the chain, after Z13 |
+
+- Documents to change:
+  - `standards.md`: ST-17, ST-38
+  - `architecture.md`: D-36, a new decision for the MQTT client, `YW_BUS_URL`
+  - `requirements.md`: R-130, R-591
+  - `guardrails.md`: G-02, G-03, G-17
+  - `plan.md`
