@@ -48,5 +48,16 @@
       "Bash(git push -f *)"
     ]
   },
-  "outputStyle": "engineering"
+  "outputStyle": "engineering",
+  "extraKnownMarketplaces": {
+    "devkit": {
+      "source": {
+        "source": "github",
+        "repo": "TaylorAishman/agent-devkit"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "devteam@devkit": true
+  }
 }
