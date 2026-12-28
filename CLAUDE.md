@@ -5,8 +5,8 @@ Keep this file short. It is a map; details live in the files it points to.
 ## Commands
 
 - Full check (t1): `CHECK_T1` in `.devteam/config`. `/devteam:check` runs it; `/devteam:check t0` runs the per-step check.
-- Run the app: `TODO`
-- Run one test: `TODO`
+- Run the app: none yet (no product code).
+- Run one test: none yet (no tests). The current check covers repository files only and fails on any other file until `.devteam/config` defines checks for it.
 
 ## Where things are
 

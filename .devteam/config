@@ -5,10 +5,34 @@
 # t0, per step: format, lint, and the tests of the units affected by
 # $DEVTEAM_CHANGED (newline-separated changed paths; $DEVTEAM_BASE is the
 # default branch). Empty: CHECK_T1 is used.
-CHECK_T0=""
 # t1, per chain tip, merge and landing: format, lint, type check, all tests,
 # build. Deterministic. No network, no wall-clock tests (those are T3, in CI).
-CHECK_T1=""
+# No product code or toolchain yet. These checks cover the repository files that
+# exist, and fail on any file outside that set, so new code cannot pass unchecked.
+# The guardrails chain replaces CHECK_T0 and CHECK_T1 with the toolchain's checks.
+CHECK_T1='
+set -euo pipefail
+rc=0
+git ls-files >/dev/null
+while IFS= read -r -d "" f; do
+  [ -e "$f" ] || [ -L "$f" ] || continue
+  case "$f" in
+    LICENSE|*.md|.gitignore|.DS_Store|*/.DS_Store|.claude/*|.devteam/*|.github/*|docs/*) ;;
+    *) echo "FAIL: no check covers $f; update CHECK_T0 and CHECK_T1 in .devteam/config"; rc=1 ;;
+  esac
+done < <(git ls-files -z --cached --others --exclude-standard)
+if git grep --untracked -InE "^(<{7}|>{7}|[|]{7})( |$)"; then
+  echo "FAIL: merge conflict markers"; rc=1
+else
+  [ "$?" -eq 1 ] || { echo "FAIL: conflict marker search"; rc=1; }
+fi
+bash -n .devteam/config || { echo "FAIL: .devteam/config syntax"; rc=1; }
+python3 -I -m json.tool .claude/settings.json >/dev/null || { echo "FAIL: .claude/settings.json is not valid JSON"; rc=1; }
+[ "$rc" -ne 0 ] || echo "no product code: repository file checks passed"
+exit "$rc"
+'
+# No units to map changed paths to, so t0 runs the full set.
+CHECK_T0="$CHECK_T1"
 # Budgets in seconds. A slower run passes and is logged to .devteam/state/budget.log.
 T0_BUDGET=120
 T1_BUDGET=600
@@ -30,11 +54,11 @@ FLAKY_RETRY=1
 
 # --- CI ---
 # 1: push integration/<slug> so CI runs on it.
-CI_PUSH=0
+CI_PUSH=1
 # 1: a chain lands only after CI passed for the integration branch tip (needs CI_PUSH=1 and gh).
-CI_GATE=0
+CI_GATE=1
 # 1: the main session pushes the default branch after landing.
-PUSH_DEFAULT=0
+PUSH_DEFAULT=1
 
 # --- Automation ---
 # Land a design with no open questions without asking.
@@ -100,5 +124,5 @@ MEMORY_LIMIT=10
 PRUNE_LANDED=1
 STALE_HOURS=24
 
-# Set if the default branch is not detected from origin/HEAD.
-# DEFAULT_BRANCH=main
+# The branch devteam lands on and pushes. main is changed only by a human.
+DEFAULT_BRANCH=dev

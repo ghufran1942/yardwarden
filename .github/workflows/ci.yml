@@ -2,13 +2,13 @@ name: ci
 
 # Owned by the integrator agent (/devteam:init fits it to the project's toolchain).
 #   t1    every push: the full check (CHECK_T1 from .devteam/config)
-#   t2    integration/** and the default branch: audit, secret scan, coverage,
+#   t2    integration/**, dev and main: audit, secret scan, coverage,
 #         mutation testing of changed files. Landing waits for it when CI_GATE=1.
 #   steps integration/**: the t0 check at every step commit
 #   t3    scheduled: performance and wall-clock tests, full mutation run. Reports only.
 on:
   push:
-    branches: [main, master, 'chain/**', 'integration/**']
+    branches: [main, dev, 'chain/**', 'integration/**']
   schedule:
     - cron: '17 6 * * *'
   workflow_dispatch:
@@ -25,8 +25,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # TOOLCHAIN SETUP: replaced by the integrator with this project's
-      # setup steps (language version, dependency cache, install).
+      # No toolchain yet: the check needs only git, bash and python3 (on the runner).
 
       - name: Check (t1)
         run: |
@@ -34,23 +33,26 @@ jobs:
           bash -c "${CHECK_T1:-$CHECK}"
 
   t2:
-    if: github.event_name != 'schedule' && (startsWith(github.ref_name, 'integration/') || github.ref_name == github.event.repository.default_branch)
+    if: github.event_name != 'schedule' && (startsWith(github.ref_name, 'integration/') || github.ref_name == 'dev' || github.ref_name == 'main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # TOOLCHAIN SETUP: as in t1.
-
-      # T2 TOOLS: replaced by the integrator with the tools this toolchain has.
-      # Each is one step that fails the job on a finding:
-      #   - dependency and licence audit
-      #   - secret scan of the pushed range
-      #   - coverage with a floor (the floor is recorded in guardrails.md)
-      #   - mutation testing limited to files changed against the default branch
-      - name: Gate (t2)
-        run: echo "t2: no tools configured yet"
+      # No toolchain yet, so no dependency and licence audit, coverage or
+      # mutation testing. Add them here with the toolchain.
+      - name: Secret scan (full history)
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  gitleaks_${VERSION}_linux_x64.tar.gz" | sha256sum -c -
+          tar -xzf "gitleaks_${VERSION}_linux_x64.tar.gz" gitleaks
+          ./gitleaks git --redact --no-banner "$GITHUB_WORKSPACE"
 
   steps:
     if: github.event_name != 'schedule' && startsWith(github.ref_name, 'integration/')
@@ -60,14 +62,13 @@ jobs:
         with:
           fetch-depth: 0
 
-      # TOOLCHAIN SETUP: as in t1.
-
       - name: Check each step (t0)
         env:
-          DEFAULT: ${{ github.event.repository.default_branch }}
+          DEFAULT: dev # DEFAULT_BRANCH in .devteam/config
         run: |
           set -a; . .devteam/config; set +a
           cmd="${CHECK_T0:-${CHECK_T1:-$CHECK}}"
+          git rev-parse --verify --quiet "origin/$DEFAULT^{commit}" || { echo "::error::origin/$DEFAULT does not exist"; exit 1; }
           failed=0
           for sha in $(git rev-list --reverse --no-merges "origin/$DEFAULT..HEAD"); do
             git checkout -q "$sha"
@@ -87,9 +88,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # TOOLCHAIN SETUP: as in t1.
-
-      # T3 TESTS: replaced by the integrator: performance and wall-clock tests
-      # excluded from CHECK_T1, and the full mutation run.
+      # No tests are excluded from CHECK_T1. Add performance and wall-clock
+      # tests, and the full mutation run, here when they exist.
       - name: Scheduled (t3)
-        run: echo "t3: no tests configured yet"
+        run: echo "No scheduled tests, no product code yet"
