@@ -1,0 +1,8 @@
+[profile.default]
+fail-fast = false
+
+# T3: the tests named t3_, which have #[ignore]. Run with
+# cargo nextest run --profile t3 --run-ignored only
+[profile.t3]
+default-filter = "test(/(^|::)t3_/)"
+fail-fast = false

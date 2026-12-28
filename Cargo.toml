@@ -1,0 +1,75 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/types",
+  "crates/rules",
+  "crates/families",
+  "tools/ruletest",
+]
+
+[workspace.package]
+# One version for all parts (R-652).
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[workspace.dependencies]
+yw-types = { path = "crates/types" }
+yw-rules = { path = "crates/rules" }
+
+# No default feature of chrono reads the clock in the pure crates (ST-21).
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
+clap = { version = "4", features = ["derive"] }
+proptest = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tempfile = "3"
+thiserror = "2"
+# v8 builds an ID from given bytes (D-8); no feature here uses randomness.
+uuid = { version = "1", features = ["serde", "v8"] }
+
+# Every crate has `[lints] workspace = true`. A crate with `unsafe` (ST-05:
+# crates/adapters/, crates/framebus/) copies these tables and changes that line.
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+# ST-02: the only lints of `pedantic` that are off.
+missing_errors_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+
+# ST-03
+expect_used = "warn"
+indexing_slicing = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+# ST-04
+let_underscore_future = "warn"
+let_underscore_must_use = "warn"
+# ST-06
+undocumented_unsafe_blocks = "warn"
+# ST-07
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_precision_loss = "warn"
+cast_sign_loss = "warn"
+# ST-24
+fn_params_excessive_bools = "warn"
+struct_excessive_bools = "warn"
+# ST-25; needless_collect is not in `all` or `pedantic`.
+needless_collect = "warn"
+# ST-31
+dbg_macro = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
