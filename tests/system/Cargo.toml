@@ -1,0 +1,30 @@
+[package]
+name = "yw-system"
+description = "System, speed, failure and device tests"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "signal", "sync", "test-util", "time"] }
+yw-agent = { path = "../../crates/agent" }
+yw-alert = { path = "../../services/alert" }
+yw-coordinator = { path = "../../services/coordinator" }
+yw-detection = { path = "../../services/detection" }
+yw-engine = { path = "../../services/engine" }
+yw-framebus.workspace = true
+yw-kit.workspace = true
+yw-motion = { path = "../../services/motion" }
+yw-playback = { path = "../../services/playback" }
+yw-recorder = { path = "../../services/recorder" }
+yw-rules.workspace = true
+yw-store.workspace = true
+yw-types.workspace = true

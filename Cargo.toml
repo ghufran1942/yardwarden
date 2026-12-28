@@ -12,6 +12,10 @@ members = [
   "crates/store",
   "services/*",
   "tools/ruletest",
+  "tools/livetest",
+  "tests/pipeline",
+  "tests/sim",
+  "tests/system",
 ]
 
 [workspace.package]
