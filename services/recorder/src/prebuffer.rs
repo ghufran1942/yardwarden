@@ -1,0 +1,1 @@
+//! Last seconds in memory.

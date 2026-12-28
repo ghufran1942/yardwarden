@@ -1,0 +1,40 @@
+[package]
+name = "yw-enrichment"
+description = "Enrichment service: faces, plates, sound, search and summaries"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+base64 = "0.23"
+image.workspace = true
+instant-clip-tokenizer = "0.1"
+realfft = "3"
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "signal", "sync", "time"] }
+tracing = "0.1"
+yw-adapter-amd.workspace = true
+yw-adapter-api.workspace = true
+yw-adapter-apple.workspace = true
+yw-adapter-coral.workspace = true
+yw-adapter-cpu.workspace = true
+yw-adapter-hailo.workspace = true
+yw-adapter-intel.workspace = true
+yw-adapter-jetson.workspace = true
+yw-adapter-nvidia.workspace = true
+yw-adapter-rockchip.workspace = true
+yw-families.workspace = true
+yw-kit.workspace = true
+yw-types.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
