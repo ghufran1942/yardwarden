@@ -5007,6 +5007,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "yw-archtest"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "yw-coordinator"
 version = "0.1.0"
 dependencies = [

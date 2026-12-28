@@ -11,6 +11,7 @@ members = [
   "crates/framebus",
   "crates/store",
   "services/*",
+  "tools/archtest",
   "tools/ruletest",
   "tools/livetest",
   "tests/pipeline",
