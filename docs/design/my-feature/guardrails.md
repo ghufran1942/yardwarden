@@ -11,14 +11,14 @@ Tools: cargo, rustfmt, clippy, cargo-nextest, cargo-deny, cargo-llvm-cov, cargo-
 | ID | Invariant | Tier | Mechanism | Exists |
 | --- | --- | --- | --- | --- |
 | G-01 | No file is without a check; no conflict marker; settings files parse (CLAUDE.md) | T0 | `ci/check.sh files` | no |
-| G-02 | ST-01, ST-02, ST-03, ST-04, ST-05, ST-06, ST-07, ST-08, ST-24, ST-25, ST-31 for Rust | T0 | rustfmt; clippy with the workspace lint table and `clippy.toml` | no |
-| G-03 | ST-17 bound parameters | T0 | clippy `disallowed_macros`, `disallowed_methods` in the store crate | no |
+| G-02 | ST-01, ST-02, ST-03, ST-04, ST-05, ST-06, ST-07, ST-08, ST-24, ST-25, ST-31, ST-58 for Rust | T0 | rustfmt; clippy with the workspace lint table and `clippy.toml`; archtest `lints` compares the copies of both | no |
+| G-03 | ST-17 bound parameters | T0 | clippy `disallowed_macros`, `disallowed_methods`, `disallowed_types` in `crates/store/clippy.toml` | no |
 | G-04 | ST-09, ST-10, ST-31, ST-43 for Python | T0 | ruff; mypy `--strict` | no |
 | G-05 | ST-11, ST-12, ST-13, ST-31, ST-53, ST-54 for TypeScript | T0 | tsc; eslint; prettier | no |
-| G-06 | ST-14 shell rules | T0 | shellcheck; shfmt | no |
+| G-06 | ST-14 shell rules, ST-60 workflow files | T0 | shellcheck; shfmt; actionlint from `ci/tools.lock`, in `ci/check.sh files` | no |
 | G-07 | ST-18, ST-20, ST-52 dependency directions (R-651) | T0 | archtest `deps` | no |
 | G-08 | ST-21, ST-22, ST-41 pure modules | T0 | archtest `pure` | no |
-| G-09 | ST-19, ST-38 names and time types | T0 | archtest `names` | no |
+| G-09 | ST-19, ST-38, ST-61 names, time types and SHA-1 | T0 | archtest `names` | no |
 | G-10 | ST-29 secret types | T0 | archtest `secrets` | no |
 | G-11 | ST-15, ST-46, ST-47, ST-56 repository files (R-652, R-653) | T0 | archtest `repo` | no |
 | G-12 | ST-50, ST-51 outbound modules and sleeps | T0 | archtest `edges` | no |
@@ -26,15 +26,15 @@ Tools: cargo, rustfmt, clippy, cargo-nextest, cargo-deny, cargo-llvm-cov, cargo-
 | G-14 | One step, one commit, inside its Files, below 400 lines (CLAUDE.md) | T0 | `step.sh verify` of the devteam plugin | yes |
 | G-15 | Tests of the changed units pass | T0 | `ci/check.sh t0` with cargo-nextest, Vitest, pytest | no |
 | G-16 | All tests of the three languages, the pipeline test and all builds pass | T1 | `ci/check.sh t1` | no |
-| G-17 | Test programs have fixed versions and SHA-256 values | T1 | `ci/tools.sh` and `ci/tools.lock` for FFmpeg, go2rtc, ONNX Runtime, Mosquitto | no |
+| G-17 | Test programs have fixed versions and SHA-256 values | T1 | `ci/tools.sh` and `ci/tools.lock` for FFmpeg, go2rtc, ONNX Runtime, Mosquitto, actionlint. `YW_TOOLS` in `BUILD_ENV` and `ci/tools.sh --env` in `ci/check.sh` give the paths. Each CI job that runs T0 or T1 runs `bash ci/tools.sh` first, with a cache keyed on the hash of `ci/tools.lock` | no |
 | G-18 | Lock files do not count as changed lines | T0 | `.gitattributes` with `-diff` for lock files and `docs/api/*.json` | no |
-| G-19 | ST-42, ST-44, ST-45 dependencies and licences (R-650, R-656) | T2 | cargo-deny; license-checker-rseidelsohn; npm audit; pip-licenses; pip-audit | no |
+| G-19 | ST-42, ST-44, ST-45 dependencies and licences (R-650, R-656) | T2 | cargo-deny, with `sha1` permitted only below `yw-stream`, `axum`, `tungstenite` and `sqlx-mysql` (`wrappers`); license-checker-rseidelsohn; npm audit; pip-licenses; pip-audit | no |
 | G-20 | No secret in the history | T2 | gitleaks | yes |
 | G-21 | Each step commit passes T0 (CLAUDE.md) | T2 | job `steps` in `ci.yml` | yes |
 | G-22 | ST-16 on PostgreSQL (R-151) | T2 | store tests with a PostgreSQL service container | no |
-| G-23 | Line coverage: 90% in the pure crates, 75% in all other code | T2 | cargo-llvm-cov; Vitest coverage; pytest-cov | no |
+| G-23 | Line coverage: 90% in the pure crates, 75% in all other code | T2 | cargo-llvm-cov; Vitest coverage; pytest-cov. The CI job adds the component `llvm-tools`; `ci/coverage.sh` stops and prints `rustup component add llvm-tools` when it is absent | no |
 | G-24 | Tests find changed code: 70% of the mutants in changed files are found | T2 | cargo-mutants `--in-diff`; Stryker; mutmut | no |
-| G-25 | The Compose stack starts, and the pipeline works with containers (R-580, R-621) | T2 | job `stack` runs `tests/stack/run.sh` when it exists | no |
+| G-25 | The Compose stack starts, the pipeline works with containers, and other devices need a certificate (R-580, R-621, R-591) | T2 | job `stack` runs `tests/stack/run.sh` and `deploy/tests/devices.sh --run`, each when it exists | no |
 | G-26 | The pages work in a browser (R-525) | T2 | Playwright in the job `stack` | no |
 | G-27 | Speed: R-411, R-453, R-632, R-633, R-634 | T3 | nextest profile `t3`; results kept as artifacts | no |
 | G-28 | Restart and switch times: R-389, R-582 | T3 | nextest profile `t3`, device list for R-389 | no |
@@ -47,7 +47,7 @@ Tools: cargo, rustfmt, clippy, cargo-nextest, cargo-deny, cargo-llvm-cov, cargo-
 
 ## Rules with review enforcement
 
-ST-23, ST-26, ST-27, ST-28, ST-35, ST-36, ST-37, ST-39, ST-40, ST-48, ST-55. The reviewer reads `standards.md`.
+ST-23, ST-26, ST-27, ST-28, ST-35, ST-36, ST-37, ST-39, ST-40, ST-48, ST-55, ST-59. The reviewer reads `standards.md`.
 
 ## CLAUDE.md invariants with no machine check
 
