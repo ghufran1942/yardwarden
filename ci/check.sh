@@ -4,8 +4,10 @@
 #          shell scripts pass shellcheck and shfmt
 #   t0     files, then the Rust crates of $DEVTEAM_CHANGED, the crates that
 #          depend on them and the archtest; then web/ with the tests related to
-#          the changed files. Without $DEVTEAM_CHANGED: all crates and tests.
-#   t1     files, the test programs, then all crates and web/, with a build
+#          the changed files; then all of worker/ when it changed. Without
+#          $DEVTEAM_CHANGED: all crates and tests.
+#   t1     files, the test programs, then all crates, web/ with a build, and
+#          worker/
 # A new file type needs a line in check_files() and, for code, a check below.
 set -euo pipefail
 
@@ -63,9 +65,10 @@ check_files() {
     case "$f" in
     LICENSE | *.md | .gitignore | .gitattributes | .DS_Store | */.DS_Store | .devteam/protected) ;;
     .devteam/config) bash -n "$f" || fail "$f has a syntax error" ;;
-    worker/*) fail "no check covers $f; add one to ci/check.sh" ;;
     *.sh) shell+=("$f") ;;
-    *.json | *.toml | *.plist | Cargo.lock | web/public/*.webmanifest) data+=("$f") ;;
+    *.json | *.toml | *.plist | Cargo.lock | worker/uv.lock | web/public/*.webmanifest)
+      data+=("$f")
+      ;;
     *.yml | *.yaml) yaml+=("$f") ;;
     crates/*.rs | services/*.rs | tools/*.rs | tests/*.rs)
       [ -f Cargo.toml ] || fail "no check covers $f without a Cargo.toml"
@@ -77,6 +80,10 @@ check_files() {
     # Checked by check_web(). Prettier reads .prettierrc.
     web/*.ts | web/*.tsx | web/*.css | web/index.html | web/eslint.config.js | web/.prettierrc)
       [ -f web/package.json ] || fail "no check covers $f without web/package.json"
+      ;;
+    # Checked by check_worker().
+    worker/src/*.py | worker/tests/*.py)
+      [ -f worker/pyproject.toml ] || fail "no check covers $f without worker/pyproject.toml"
       ;;
     *) fail "no check covers $f; add one to ci/check.sh" ;;
     esac
@@ -221,6 +228,33 @@ check_web() { # <t0|t1>
   fi
 }
 
+check_worker() { # <t0|t1>
+  [ -f worker/pyproject.toml ] || return 0
+  local path run=0
+  if [ "$1" = t1 ] || [ -z "${DEVTEAM_CHANGED+set}" ]; then
+    run=1
+  else
+    # The worker is one unit. Cargo.toml holds the version that its test reads.
+    while IFS= read -r path; do
+      case "${path#\"}" in
+      worker/* | docs/api/* | ci/* | Cargo.toml | Cargo.toml\") run=1 ;;
+      esac
+    done <<<"$DEVTEAM_CHANGED"
+  fi
+  [ "$run" -eq 1 ] || return 0
+  # A lock file that does not agree with pyproject.toml fails (ST-46). The
+  # sync leaves out the extra "train".
+  uv lock --project worker --check --offline
+  uv sync --project worker --frozen
+  (
+    cd worker
+    uv run --no-sync ruff format --check .
+    uv run --no-sync ruff check .
+    uv run --no-sync mypy
+    uv run --no-sync pytest
+  )
+}
+
 cd "$(dirname "$0")/.."
 case "${1:-}" in
 files) check_files ;;
@@ -228,6 +262,7 @@ t0)
   check_files
   check_rust t0
   check_web t0
+  check_worker t0
   ;;
 t1)
   check_files
@@ -236,6 +271,7 @@ t1)
   fi
   check_rust t1
   check_web t1
+  check_worker t1
   ;;
 *)
   echo "usage: bash ci/check.sh <files|t0|t1>" >&2
