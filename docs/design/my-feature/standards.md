@@ -38,7 +38,7 @@ Domain: home video platform with network services, personal video data and machi
 | ST-14 | Shell scripts start with `set -euo pipefail` and have no warning. | Google Shell Style Guide | lint: shellcheck; shfmt `-d -i 2` |
 | ST-15 | Migrations are forward-only. A landed migration file never changes. | registry SQL | archtest: the SHA-256 of each file in `crates/store/migrations/` equals the content of its `.sha256` file |
 | ST-16 | Each SQL statement runs on SQLite and PostgreSQL. | A4 | archtest: the store test suite runs against both databases at T2, and against SQLite at T0 and T1 |
-| ST-17 | SQL uses bound parameters only. | CWE-89; ASVS V1 | lint: clippy `disallowed_macros` for `format!` in `crates/store/src/`, `disallowed_methods` for `sqlx::raw_sql` |
+| ST-17 | SQL uses bound parameters only. | CWE-89; ASVS V1 | lint: clippy with `crates/store/clippy.toml`: `disallowed_macros` for `format!`; `disallowed_methods` for `sqlx::raw_sql`, `sqlx::AssertSqlSafe`, `sqlx::QueryBuilder::new`, `sqlx::QueryBuilder::push`; `disallowed_types` for `sqlx::AssertSqlSafe` |
 | ST-18 | Only `crates/adapters/*` imports or links a vendor library (CUDA, TensorRT, OpenVINO, Core ML, ROCm, Edge TPU, HailoRT, RKNN). | S1-X01, S1-X07, S1-X21 | archtest: in `cargo metadata` only a crate in `crates/adapters/` has a direct dependency on a vendor crate; no other source file has a vendor symbol from the deny list |
 | ST-19 | Core code asks an adapter for its abilities and never compares a device or vendor name. | S1-X22 | archtest: no string literal from the vendor name list occurs in `crates/` and `services/` outside `crates/adapters/`, `crates/types/src/model.rs` and tests |
 | ST-20 | Each adapter crate builds with no vendor SDK installed. The vendor library loads at run time. | D-4 of `architecture.md` | archtest: `cargo build --workspace` passes on the CI runner, which has no vendor SDK |
@@ -59,11 +59,11 @@ Domain: home video platform with network services, personal video data and machi
 | ST-35 | Data from another process (HTTP, MQTT, frame bus, files, adapters) is parsed into a typed value before use. Unknown fields are ignored. | registry data pipelines; S1-R179 | review: a diff adds `serde_json::Value`, `as` cast or `JSON.parse` outside a parser module |
 | ST-36 | Each stage that writes rows is idempotent: the same input twice gives the same rows. | registry data pipelines; S1-X48 | review: a diff adds an `INSERT` with no `ON CONFLICT` clause |
 | ST-37 | A rejected or dropped row, message or file is counted and logged with its reason. | registry data pipelines | review: a diff adds a branch that skips an input |
-| ST-38 | Instants are UTC microseconds in the type `Instant` of `yw-types`. Local time exists only in schedules and in the web pages. | registry; S1-C13 | archtest: `chrono`, `chrono-tz` and `time` occur only in `crates/rules/src/schedule.rs`, `crates/types/src/time.rs` and `services/playback/src/burnin.rs` |
+| ST-38 | Instants are UTC microseconds in the type `Instant` of `yw-types`. Local time exists only in schedules and in the web pages. | registry; S1-C13 | archtest: `jiff` occurs only in `crates/rules/src/schedule.rs`, `crates/types/src/time.rs` and `services/playback/src/burnin.rs` |
 | ST-39 | Rules measure seconds and never count frames. | S1-R210 | review: a diff in `crates/rules/` compares a frame count or a frame rate |
 | ST-40 | Each float comparison in a test states its tolerance and its source. | registry numerical | review: a test compares floats with no named tolerance |
 | ST-41 | Code that uses random numbers takes the seed as an argument. | registry numerical | archtest: `thread_rng`, `rand::rng()`, `random.random` and `Math.random` do not occur; key generation uses `getrandom` in `crates/kit/src/crypto.rs` only |
-| ST-42 | Cryptography uses the named crates only: `argon2`, `chacha20poly1305`, `ed25519-dalek`, `sha2`, `age`, `rustls`. | ASVS V11 | lint: cargo-deny `bans` for other cryptography crates |
+| ST-42 | Cryptography uses the named crates only: `argon2`, `chacha20poly1305`, `ed25519-dalek`, `sha2`, `age`, `rustls`, and `sha1` in `services/stream` for the ONVIF sign-in. | ASVS V11 | lint: cargo-deny `bans` for other cryptography crates; `sha1` has a `wrappers` list |
 | ST-43 | Model input is ONNX. The code reads no `.pt`, `.pth`, `.pkl` or pickle data from an upload. | S1-X40; CWE-502 | lint: ruff `S301`, `S614`; archtest: the model upload test sends each forbidden type |
 | ST-44 | Each dependency has a licence that AGPL-3.0 permits. | S1-X43 | lint: cargo-deny `licenses`; `license-checker-rseidelsohn --onlyAllow`; `pip-licenses --allow-only` |
 | ST-45 | Dependencies have no known vulnerability and no yanked version. | ASVS V15 | lint: cargo-deny `advisories`; `npm audit --audit-level=high`; `pip-audit` |
@@ -79,6 +79,10 @@ Domain: home video platform with network services, personal video data and machi
 | ST-55 | The user text of alerts, errors and pages is plain English and is in text files only. | S1-R42, S1-R255 | review: a diff adds user text outside `web/src/text/`, `crates/rules/src/reason.rs` and `crates/types/src/problem.rs` |
 | ST-56 | One version number applies to all crates, the web pages, the worker and the images. | S1-R295 | archtest: the versions in `Cargo.toml`, `web/package.json` and `worker/pyproject.toml` are equal |
 | ST-57 | A message type changes only by an added optional field. | S1-R179 | archtest: each JSON sample in `crates/types/tests/samples/` still parses |
+| ST-58 | Each crate uses the workspace lint tables. `crates/framebus` and `crates/adapters/*` have a copy that differs only in `unsafe_code`. `crates/store/clippy.toml` repeats each key of the root `clippy.toml`. | `decisions.md` G-A5; ST-02, ST-05, ST-17 | archtest: `lints` finds `[lints] workspace = true` in each other member, equal copies, and equal `clippy.toml` keys |
+| ST-59 | A test that needs a program of `ci/tools.lock` fails when the program is absent, and names `bash ci/tools.sh`. It never skips. | `decisions.md` G-A6 | review: a diff adds a test that starts a program or loads a library |
+| ST-60 | GitHub workflow files have no warning. | `decisions.md` G-A7 | lint: actionlint on `.github/workflows/*.yml` |
+| ST-61 | SHA-1 occurs only in the ONVIF sign-in. It never protects a file, a stored password or a message of the platform. | `decisions.md` G-A11; CWE-328 | archtest: `sha1` occurs in no source file other than `services/stream/src/discover.rs` |
 
 ## Pure modules
 
@@ -118,7 +122,9 @@ Order: digest > domain safety standard > language standard > default style.
 | A41 (vendor C and C++ libraries) against `unsafe_code = "forbid"` | digest and decisions | `unsafe` permitted in the adapter crates and the frame bus only (ST-05) |
 | S1-R217 (keep each frame in memory from decode to detection) against distinct copies at each boundary | digest | The frame bus lends frames by handle |
 | `indexing_slicing` against image and tensor kernels | language standard with a named exception | See Exceptions |
+| S1-R09, S1-R257 (ONVIF cameras with a password) against ASVS V11 (no SHA-1) | digest | SHA-1 permitted in one function (ST-42, ST-61) |
 | `pedantic` `missing_errors_doc` against STEP_MAX | default | The lint is off; error types have doc comments (ST-08) |
+| One workspace lint table against `unsafe` in the adapter crates and the frame bus | digest and decisions | Those crates have a checked copy of the table (ST-58) |
 | `module_name_repetitions` against glossary names | glossary | The lint is off |
 
 ## Exceptions
