@@ -1,0 +1,60 @@
+# Guardrails: my-feature
+
+Tools: cargo, rustfmt, clippy, cargo-nextest, cargo-deny, cargo-llvm-cov, cargo-mutants, `tools/archtest` (Rust, `cargo metadata` and source scan), npm, tsc, eslint, prettier, Vitest, Playwright, Stryker, uv, ruff, mypy, pytest, mutmut, pip-audit, shellcheck, shfmt, actionlint, gitleaks.
+
+`ci/check.sh` runs T0 and T1. T0 maps `$DEVTEAM_CHANGED` to crates, `web/` and `worker/`, adds the crates that depend on them, and always runs the archtest. A change of a root manifest, a lock file or `ci/` runs the full set.
+
+"Required test" is an archtest over `tools/archtest/required-tests.toml`: when the named source file has code, the named test file must exist and must not be empty. The test itself is written in the chain that writes the source.
+
+## Table
+
+| ID | Invariant | Tier | Mechanism | Exists |
+| --- | --- | --- | --- | --- |
+| G-01 | No file is without a check; no conflict marker; settings files parse (CLAUDE.md) | T0 | `ci/check.sh files` | no |
+| G-02 | ST-01, ST-02, ST-03, ST-04, ST-05, ST-06, ST-07, ST-08, ST-24, ST-25, ST-31 for Rust | T0 | rustfmt; clippy with the workspace lint table and `clippy.toml` | no |
+| G-03 | ST-17 bound parameters | T0 | clippy `disallowed_macros`, `disallowed_methods` in the store crate | no |
+| G-04 | ST-09, ST-10, ST-31, ST-43 for Python | T0 | ruff; mypy `--strict` | no |
+| G-05 | ST-11, ST-12, ST-13, ST-31, ST-53, ST-54 for TypeScript | T0 | tsc; eslint; prettier | no |
+| G-06 | ST-14 shell rules | T0 | shellcheck; shfmt | no |
+| G-07 | ST-18, ST-20, ST-52 dependency directions (R-651) | T0 | archtest `deps` | no |
+| G-08 | ST-21, ST-22, ST-41 pure modules | T0 | archtest `pure` | no |
+| G-09 | ST-19, ST-38 names and time types | T0 | archtest `names` | no |
+| G-10 | ST-29 secret types | T0 | archtest `secrets` | no |
+| G-11 | ST-15, ST-46, ST-47, ST-56 repository files (R-652, R-653) | T0 | archtest `repo` | no |
+| G-12 | ST-50, ST-51 outbound modules and sleeps | T0 | archtest `edges` | no |
+| G-13 | ST-16, ST-30, ST-32, ST-33, ST-34, ST-43, ST-49, ST-54, ST-57 have their tests | T0 | archtest `required-tests` | no |
+| G-14 | One step, one commit, inside its Files, below 400 lines (CLAUDE.md) | T0 | `step.sh verify` of the devteam plugin | yes |
+| G-15 | Tests of the changed units pass | T0 | `ci/check.sh t0` with cargo-nextest, Vitest, pytest | no |
+| G-16 | All tests of the three languages, the pipeline test and all builds pass | T1 | `ci/check.sh t1` | no |
+| G-17 | Test programs have fixed versions and SHA-256 values | T1 | `ci/tools.sh` and `ci/tools.lock` for FFmpeg, go2rtc, ONNX Runtime, Mosquitto | no |
+| G-18 | Lock files do not count as changed lines | T0 | `.gitattributes` with `-diff` for lock files and `docs/api/*.json` | no |
+| G-19 | ST-42, ST-44, ST-45 dependencies and licences (R-650, R-656) | T2 | cargo-deny; license-checker-rseidelsohn; npm audit; pip-licenses; pip-audit | no |
+| G-20 | No secret in the history | T2 | gitleaks | yes |
+| G-21 | Each step commit passes T0 (CLAUDE.md) | T2 | job `steps` in `ci.yml` | yes |
+| G-22 | ST-16 on PostgreSQL (R-151) | T2 | store tests with a PostgreSQL service container | no |
+| G-23 | Line coverage: 90% in the pure crates, 75% in all other code | T2 | cargo-llvm-cov; Vitest coverage; pytest-cov | no |
+| G-24 | Tests find changed code: 70% of the mutants in changed files are found | T2 | cargo-mutants `--in-diff`; Stryker; mutmut | no |
+| G-25 | The Compose stack starts, and the pipeline works with containers (R-580, R-621) | T2 | job `stack` runs `tests/stack/run.sh` when it exists | no |
+| G-26 | The pages work in a browser (R-525) | T2 | Playwright in the job `stack` | no |
+| G-27 | Speed: R-411, R-453, R-632, R-633, R-634 | T3 | nextest profile `t3`; results kept as artifacts | no |
+| G-28 | Restart and switch times: R-389, R-582 | T3 | nextest profile `t3`, device list for R-389 | no |
+| G-29 | Scale, failure, health, disk, load, cluster: R-625 to R-630 | T3 | `tests/system/run.sh` by schedule on a self-hosted runner, if there is one; else by hand with a record | no |
+| G-30 | Full mutation run | T3 | cargo-mutants, Stryker, mutmut on all files | no |
+| G-31 | Accuracy on each device: R-114, R-636 | T3 | conformance suite with the device tag; record in `docs/devices.json` | no |
+| G-32 | Private builds and release gate: R-654, R-655, R-636 | T2 | `release.yml`: tags `build-*` and `v*` | no |
+| G-33 | Agents do not edit `REVIEW.md`, `docs/reference/`, `.devteam/config` or CI files (CLAUDE.md) | T0 | `guard-files.sh` of the devteam plugin; G-14 for `ci/` and `tools/archtest/` | yes |
+| G-34 | `CLAUDE.md` names the commands and conventions | T0 | archtest `repo` finds no `TODO` in `CLAUDE.md` | no |
+
+## Rules with review enforcement
+
+ST-23, ST-26, ST-27, ST-28, ST-35, ST-36, ST-37, ST-39, ST-40, ST-48, ST-55. The reviewer reads `standards.md`.
+
+## CLAUDE.md invariants with no machine check
+
+| Invariant | Where it is checked |
+| --- | --- |
+| Fix the code, not the check | `REVIEW.md` row "Test file changed" |
+| Know why code exists before removing it | `REVIEW.md` row "Chesterton's Fence" |
+| Keep observable behaviour | `REVIEW.md` row "Hyrum's Law"; ST-33 and ST-57 for the API and the messages |
+| No abstraction with one caller | ST-26 |
+| Formulas and constants cite digest items | `REVIEW.md` row "A formula, constant" |
