@@ -1,0 +1,6 @@
+# Generated files: git counts no changed lines for them (G-18).
+Cargo.lock -diff
+web/package-lock.json -diff
+worker/uv.lock -diff
+ci/tools.lock -diff
+docs/api/*.json -diff
