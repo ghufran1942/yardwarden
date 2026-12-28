@@ -212,9 +212,22 @@ Note on G-A7: auto mode denied the command that downloaded actionlint. The step 
 - Decision: U07 names its files and uses only `.plist` and `.sh` there. `ci/check.sh` does not change.
 - Reason: `ci/check.sh` already checks both types, and launchd needs no other type.
 
+**G-A11. SHA-1 for the ONVIF sign-in** (closes gap row Z06)
+- Decision:
+  - ST-42 gets one exception: `sha1` 0.11, for the ONVIF WS-UsernameToken password digest only. The code is one function in `services/stream/src/discover.rs`.
+  - A new `guardrails` step declares `sha1` in `services/stream/Cargo.toml`. A new step V10 writes the sign-in before V07. V07 and V09 use it.
+  - The ban list of Z16 permits `sha1` only below `yw-stream` and the crates that already bring it.
+- Reason:
+  - The protocol fixes the hash function. S1-R09, S1-R94 and S1-R257 need ONVIF cameras with a password. No other form is safer: `PasswordText` sends the password itself.
+  - `sha1` 0.10.7 and 0.11.0 are already in `Cargo.lock` through `axum`, `tungstenite` and `sqlx-mysql`. A full ban is not possible.
+- Checked: the digest of the example values in R-190, computed on this machine, is `tuOSpGlFlIXsozq4HFNeeGeFLEI=`.
+- Risk: a person who records the traffic between the hub and the camera can try passwords against the digest. The camera protocol has this limit; the platform cannot remove it.
+- Rejected: `md-5` or `sha2` in place of SHA-1 (cameras refuse them); no ONVIF sign-in (V07 and V09 then fail on cameras with a password).
+- No decision of a person is necessary: the exception adds no new package to `Cargo.lock` and is limited to one function.
+
 ### Order of the new steps
 
-- Z01 to Z04 stay as committed, and Z05 continues. Its uncommitted work changes `Cargo.toml` and `Cargo.lock`, so new steps on those files start after its commit.
+- Z01 to Z06 stay as committed (update after G-A11). The next lines are the state at the start of Revision 1: Z01 to Z04 stay as committed, and Z05 continues. Its uncommitted work changes `Cargo.toml` and `Cargo.lock`, so new steps on those files start after its commit.
 - All corrections are new step IDs in `guardrails`.
 
 | New step | Must land before |
@@ -224,11 +237,12 @@ Note on G-A7: auto mode denied the command that downloaded actionlint. The step 
 | G-A6, G-A7 test programs and actionlint | Z15; G-A6 also before A04 |
 | G-A1 MQTT client | Z16, K03 |
 | G-A4 SQL lints | S01 (first store code) |
+| G-A11 `sha1` in the stream service | Z16, V10 |
 | G-A5 lint table test | End of the chain, after Z13 |
 
 - Documents to change:
-  - `standards.md`: ST-17, ST-38
+  - `standards.md`: ST-17, ST-38, ST-42
   - `architecture.md`: D-36, a new decision for the MQTT client, `YW_BUS_URL`
-  - `requirements.md`: R-130, R-591
-  - `guardrails.md`: G-02, G-03, G-17
+  - `requirements.md`: R-130, R-591, R-190 (new)
+  - `guardrails.md`: G-02, G-03, G-17, G-19
   - `plan.md`
