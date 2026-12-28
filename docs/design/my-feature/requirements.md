@@ -99,7 +99,7 @@ A table column with a number and "start value" is a default that the user can ch
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-130 | Services must send messages through the MQTT broker and connect again after a loss. | S1-I05, S1-R113 | After a broker restart, the next QoS 1 message arrives; waits between attempts are 1, 2, 4, 8, then 10 s |
+| R-130 | Services must send messages through the MQTT broker and connect again after a loss. | S1-I05, S1-R113, D-43 | With the pinned Mosquitto on the loopback address: after a broker restart, the next QoS 1 message arrives; waits between attempts are 1, 2, 4, 8, then 10 s; an address that is not `mqtt://` or `mqtts://` gives `invalid_bus_url` |
 | R-131 | A local bus must deliver the same messages in one process. | D-3 | The same test set passes on both bus kinds |
 | R-132 | Each service must publish its output check each 5 seconds and answer it on `/health/output`. | S1-R155, A33 | With the set clock: one message each 5 s; a failed check answers 503 with the check name |
 | R-133 | Rows for the hub must wait in a spool file when the hub is away and arrive one time when it returns. | S1-R56, D-6 | 100 rows with the hub away, a service restart, then the hub: the hub has 100 rows; a repeat gives 100 rows |
@@ -109,6 +109,12 @@ A table column with a number and "start value" is a default that the user can ch
 | R-137 | The frame bus must work over TCP on the loopback address. | S1-X23, D-38 | The same test set passes with both transports; a peer address that is not loopback is refused |
 | R-138 | A one-copy service must act only when it holds its lease. | S1-X13, S1-X48, D-17 | With a fake lease store and two copies, one copy publishes; after its lease ends the other one does; never both at one time |
 | R-139 | With cluster mode off, the lease must always be held. | S1-R138, D-18 | A service with cluster mode off starts with no etcd address |
+| R-140 | A subscription must be active when `Bus::subscribe` returns, and again after each new connection. | D-47, D-43 | A PUBLISH queued directly after `subscribe` returns arrives, 100 times of 100; with the broker stopped, `subscribe` returns only after the broker starts; after a broker restart, a message to the topic arrives with no new call |
+| R-141 | A service must read the hub CA, its certificate and its key from `YW_TLS_DIR`. | D-36 | The three files of a test CA give a client setting and a server setting; an absent file gives `tls_file_missing` with its name; a damaged file or a key that does not fit the certificate gives `tls_file_invalid` with its name; no error text has key data |
+| R-142 | The bus must use TLS with both certificates when `YW_BUS_URL` starts with `mqtts://`. | D-36, D-43 | Through a `tokio-rustls` relay that needs a client certificate: with a certificate of the hub CA the message arrives; with no certificate, with a certificate of another CA, and with a server certificate of another CA, no message arrives and the bus reports `tls_refused`; after a broker restart the next message arrives |
+| R-143 | The kit must make a hub CA and sign a certificate for a public key of a device. | D-36 | `create_device_key` gives a key pair; `sign_device` with its public key, a device ID and two addresses gives a certificate that `rustls` accepts for these addresses and refuses for another; a second `create_ca` in the same folder keeps the first CA; `ca.key` has the mode 0600; the certificate is valid for 10 years (start value) |
+| R-144 | Routes with a device token must answer on the internal listener and the device listener only. | D-46 | `GET /internal/v1/settings` with a good token gives 404 on the public listener and 200 on the internal listener; `/api/v1/session` gives 404 on the internal listener |
+| R-145 | The device listener and the HTTP client for other devices must use TLS with both certificates. | D-36, D-46 | With a certificate of the hub CA the answer is 200; with no client certificate, with one of another CA, and with a server certificate of another CA, the call fails and no route runs; with `YW_DEVICE_BIND` empty there is no device listener |
 
 ## S Store
 
@@ -142,6 +148,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-187 | The service must test both streams of a camera with its password. | S1-R257 | Correct data gives size and rate of both streams; a wrong password gives `wrong_password` and no retry |
 | R-188 | The service must send the user's voice to a camera that has a speaker, for one person at a time. | S1-R46, S1-R270, S1-X32, S1-R273 | The second request gets `talk_busy`; a camera with no back channel gives `talk_not_supported` |
 | R-189 | The service must move a camera that can turn. | S1-R94 | Move, stop and home commands give the correct ONVIF messages to a fake device |
+| R-190 | The service must sign in to an ONVIF camera with a WS-UsernameToken password digest. | S1-R09, S1-R257, D-48 | Password `userpassword`, nonce `LKqI6G/AikKCQrN0zqZFlg==` (base64) and time `2010-09-16T07:50:45Z` give the digest `tuOSpGlFlIXsozq4HFNeeGeFLEI=`; the messages to a fake camera have a new 16-byte nonce each time, `Created` in the time of the camera, and no password text; a refusal gives `wrong_password` and no retry |
 
 ## P Recorder
 
@@ -435,12 +442,13 @@ A table column with a number and "start value" is a default that the user can ch
 | R-588 | The witness must run etcd only. | S1-D04, A38 | The witness file has one service and no volume of the platform |
 | R-589 | The broker must have a standby copy. | S1-R181 | After a stop of the active broker, services connect through the shared address to the standby and QoS 1 messages arrive |
 | R-590 | A device must join with a code at any time. | S1-R23, S1-R124 | `yw-agent join` with a good code adds the device; a used code is refused |
-| R-591 | Traffic between devices must use TLS with the certificate of the hub. | D-36, ST-50 | A client with no hub certificate is refused on the broker port and on `/internal/v1` |
+| R-591 | The broker and `/internal/v1` must accept another device only with TLS and a certificate that the hub CA signed. | D-36, D-46, ST-50 | With `deploy/devices.yml`, `docker compose config` shows ports 8883 and 8443 on `YW_BIND`, no published port 1883 or 8081, and `require_certificate true` in the broker file. T2, on both ports: a client with a certificate of the hub CA is accepted; one with no certificate and one with a certificate of another CA are refused |
 | R-592 | The platform must open no port to the internet. | S1-X41 | The Compose files publish only on `YW_BIND`; no code asks a router for a port |
 | R-593 | The update of one device must check the signature of the release and keep the old version. | S1-R178, S1-R179 | A wrong signature stops the update; the old images stay until the checks pass |
 | R-594 | The setups small, medium and large must be described with their files. | S1-I06, S1-I07, S1-I08 | Each setup has a Compose file or an override that passes the check |
 | R-595 | A standby must be of the type hot, warm or off. | S1-R144, S1-C32, S1-C33, S1-I18 | Hot: model and streams are open; warm: services run with no stream; off: no service runs |
 | R-596 | The database must be on a local disk. | S1-X14, S1-I20 | A database path on NFS, SMB or CIFS gives `database_not_local` and the service does not start |
+| R-597 | A device must get its certificate when it joins. | D-36, S1-R23 | After `yw-agent join` with a good code, `YW_TLS_DIR` has `ca.pem`, `device.pem` and `device.key` (mode 0600), and the certificate is valid for the hub CA; the request has the public key and no private key; a used code gives no certificate |
 
 ## X System tests and test tools
 
@@ -550,12 +558,15 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-087, R-089 | no person: empty | NaN refused | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
 | R-088 | empty labels: `invalid_manifest` | not JSON: `invalid_manifest` | D | a label two times: `invalid_manifest` | label order gives the class number | n/a | D | n/a | n/a |
 | R-100 to R-115 | empty group: empty result | damaged model file: `Unsupported` | too little memory: `OutOfMemory` | a second load gives a second model | results in the input order | a failed conversion leaves no file | n/a | frame times rise | device present and absent |
-| R-130, R-131 | empty payload: ignored and counted | D | payload above 1 MiB refused | QoS 1 repeat: D | order within one topic kept | n/a | UTF-8 topics | n/a | local and MQTT |
+| R-130, R-131, R-140 | empty payload: ignored and counted | D | payload above 1 MiB refused | QoS 1 repeat: D | order within one topic kept | n/a | UTF-8 topics | n/a | local and MQTT |
 | R-132 | no check yet: `starting`, 503 | n/a | n/a | n/a | n/a | n/a | n/a | set clock | standby: ok with `standby` |
 | R-133 | empty spool: no call | damaged last line: skipped and counted | spool limit 1 GiB: the oldest rows go, one warning | D | oldest first | a stop in a send repeats the group | D | D | hub away and present |
 | R-134 | empty password permitted | wrong key: `cannot_decrypt` | 256 characters | two encryptions differ | n/a | n/a | UTF-8 | n/a | cluster: same key on hub devices |
 | R-136, R-137 | no frame: waits with no busy loop | wrong header size: connection closed | size above 7680 x 4320 refused | n/a | frames of one camera rise in `seq` | a lost reader frees its slots | n/a | n/a | shared memory and TCP |
 | R-138, R-139 | no backup list: the main device | n/a | n/a | n/a | equal place: the lower device ID | lease lost in work: stop before the next outside effect | n/a | set clock | cluster off and on |
+| R-141, R-142, R-145 | empty file: `tls_file_invalid` | not PEM: `tls_file_invalid` | certificate past its end: refused | n/a | first certificate of a file is the one of the device | a refused connection is tried again with the waits of R-130 | paths with spaces work | hub clock | `mqtt://` and `mqtts://`; device listener on and off |
+| R-143 | no address: `missing_field` | damaged public key: `invalid_public_key` | 16 addresses at most | the same device two times: a new certificate, the old one stays valid | n/a | a stop in `create_ca` leaves no partial key file | device ID as text | UTC | cluster: same CA on hub devices |
+| R-144 | n/a | no token or wrong token: 401 on the internal listener | n/a | n/a | n/a | n/a | n/a | n/a | internal and device listener |
 | R-150, R-151 | empty database | file that is not a database: `not_a_database` | n/a | second start: no change | migrations in number order | a failed migration rolls back | n/a | n/a | SQLite and PostgreSQL |
 | R-152, R-153 | event with no trigger refused | D | reason 1,000 characters | D | revisions rise | D | quotes and `%` in names are kept | microseconds kept | both databases |
 | R-154, R-155, R-161 | no rows: empty list | end before start: `out_of_range` | D | D | oldest first | D | n/a | a file that overlaps the period border is in | both databases |
@@ -565,6 +576,7 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-180, R-187 | no low address: `no_low_stream` | bad address: `invalid_address` | port 1 to 65535 | same address two times: `camera_exists` | n/a | one good stream: result for each | password characters are escaped in the URL | n/a | RTSP and ONVIF |
 | R-181 to R-185 | stream with no frame: `stale_frame` | n/a | waits as in the row | n/a | n/a | n/a | n/a | a camera clock in the past: hub time used | n/a |
 | R-186, R-188, R-189 | none found: empty list | damaged answer ignored | 5 s search | one device with two answers: one row | by address | talk ends when the connection ends | n/a | n/a | guest: talk refused |
+| R-190 | empty user name: call with no sign-in | camera gives no time: hub time is used | password of 256 characters | each call has a new nonce | n/a | n/a | password bytes are UTF-8; names are escaped in XML | whole seconds, UTC | camera with and with no password |
 | R-200 to R-203 | no frame: no file | damaged packet: file closed, next one opened | key frame gap above 10 s: file cut at the next key frame | D | files in time order | a stop leaves a file that plays | n/a | a clock step starts a new file | each recording mode |
 | R-204, R-224 | start in the first 10 s: clip from the first frame | n/a | clip of 1 h at most, then a second part | a second request gives the same clip | n/a | no part of a clip is listed | n/a | D | each recording mode |
 | R-205 to R-209 | no files: no work | n/a | 1 and 365 days | D | oldest first | a file that cannot be deleted is tried again and counted | n/a | days in hub time | each mode |
@@ -610,7 +622,7 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-524 to R-533 | empty state text | field error at its field | D | a double click sends one call | D | a failed save keeps the entries | D | D | secure and not secure address |
 | R-560 to R-567 | no images: `no_labels` | damaged image: listed, job goes on below 1% | epochs 1 to 1,000 | D | seed fixed | last save is complete or absent | file names with non-ASCII characters | UTC | CUDA, Mac, CPU refused |
 | R-580 to R-585, R-596 | no recording path: the installer asks | D | port in use: the installer names it | second install: update | n/a | a stopped install can run again | paths with spaces work | n/a | x86, ARM, Mac |
-| R-586 to R-595 | n/a | wrong code: refused | code valid 10 minutes | D | user order | a failed join leaves no device row | n/a | D | cluster off and on; hot, warm, off |
+| R-586 to R-595, R-597 | n/a | wrong code: refused | code valid 10 minutes | D | user order | a failed join leaves no device row | n/a | D | cluster off and on; hot, warm, off |
 | R-620, R-621, R-622, R-624 | clip with no motion: no event | damaged clip: error with its name | n/a | D | D | D | D | D | T1 and T2 |
 | R-623, R-631 | no data: exit 2 | D | exact limits pass or fail as the row says | n/a | n/a | n/a | n/a | days of 24 h from the start | n/a |
 
