@@ -80,7 +80,7 @@ The guardrails chain creates each crate, its dependencies and each module file b
 | `crates/families/src/` | `letterbox`, `nms`, `filter`, `manifest`, `yolo26`, `rfdetr`, `yolox`, `user`, `pose`, `embed` |
 | `crates/adapter-api/src/` | `report`, `infer`, `decode`, `registry`, `conformance` |
 | `crates/adapters/<name>/src/` | `infer`, `decode`, `report`, `sys` for `cpu`, `nvidia`, `intel`, `apple`, `jetson`, `amd`, `coral`, `hailo`, `rockchip` |
-| `crates/kit/src/` | `bus`, `http`, `health`, `log`, `config`, `clock`, `crypto`, `ids`, `spool`, `lease`, `notify`, `proc` |
+| `crates/kit/src/` | `bus`, `tls`, `http`, `health`, `log`, `config`, `clock`, `crypto`, `ids`, `spool`, `lease`, `notify`, `proc` |
 | `crates/framebus/src/` | `ring`, `unix`, `tcp`, `frame` |
 | `crates/store/src/` | `db`, `settings`, `users`, `sessions`, `cameras`, `zones`, `events`, `tracks`, `segments`, `motion`, `alerts`, `labels`, `models`, `jobs`, `audit`, `routines`, `guests`, `devices`, `people`, `search`, `saves` |
 | `services/stream/src/` | `go2rtc`, `status`, `times`, `discover`, `probe`, `talk`, `ptz`, `run` |
@@ -229,6 +229,18 @@ Routes of other services, called with a device token over `kit::http`. No servic
 | Playback | `GET /v1/timeline`, `GET /v1/video`, `GET /v1/preview`, `POST /v1/clip`, `POST /v1/burn-in` |
 | Model | `/v1/catalog`, `/v1/upload`, `/v1/labels`, `/v1/jobs`, `/v1/approve` |
 
+Listeners of each service (D-46). A route with a device token answers 404 on the public listener.
+
+| Listener | Setting | Routes | Protection | Published |
+| --- | --- | --- | --- | --- |
+| Public | port 8080 | Pages, `/api/v1`, `/health/output` | Session or worker token | API service only, on `YW_BIND` |
+| Internal | `YW_INTERNAL_BIND`, port 8081 | Routes with a device token | Device token | no |
+| Device | `YW_DEVICE_BIND`, port 8443 | Routes with a device token | TLS with both certificates, device token | in `deploy/devices.yml`, on `YW_BIND` |
+| Broker, internal | port 1883 | MQTT | none | no; on a Mac on the loopback address |
+| Broker, device | port 8883 | MQTT | TLS with both certificates | in `deploy/devices.yml`, on `YW_BIND` |
+
+Kit functions of `crypto` that other crates call: `random_bytes` (the only source of random numbers, ST-41), `create_ca`, `create_device_key`, `sign_device` (D-36).
+
 Status codes: 200, 201, 202, 204, 400 (shape), 401, 403, 404, 409 (state), 413, 422 (value), 429, 500, 503.
 
 ### Database
@@ -284,9 +296,12 @@ A person changes `user_file` to `platform` only with a licence file in `docs/lic
 | `YW_DATA` | `/data` | Database, keys, models, spool |
 | `YW_RECORDINGS` | `/recordings` | First recording volume |
 | `YW_BIND` | `127.0.0.1` in the native install, the LAN address in Compose | Address of published ports |
-| `YW_BUS_URL` | `mqtt://broker:1883` | Broker |
+| `YW_BUS_URL` | `mqtt://broker:1883` | Broker. A device that is not the broker device uses `mqtts://<hub address>:8883` |
+| `YW_INTERNAL_BIND` | `127.0.0.1:8081` in the native install, `0.0.0.0:8081` in Compose | Internal listener |
+| `YW_DEVICE_BIND` | empty | Device listener. Empty: there is none |
+| `YW_TLS_DIR` | `/data/tls` | `ca.pem`, `device.pem`, `device.key`; on hub devices also `ca.key` |
 | `YW_DB_URL` | `sqlite:///data/yardwarden.db` | Database (A4) |
-| `YW_HUB_URL` | `http://api:8080` | Hub address for other devices |
+| `YW_HUB_URL` | `http://api:8081` | Routes of the hub. A device that is not the hub uses `https://<hub address>:8443` |
 | `YW_DEVICE_ID` | created at the first start, kept in `YW_DATA` | Device |
 | `YW_LOG` | `info` | Log level |
 
@@ -340,13 +355,19 @@ All other settings are in the database and change with no restart.
 | D-33 | Home Assistant uses MQTT discovery messages. | A plug-in in Python | S1-I05; no fourth code base |
 | D-34 | Rule tests read saved tracks. Tracks are saved at the detection rate in chunks of 60 s. | Save events only | S1-R263, S1-C15 |
 | D-35 | The device agent runs as a host program with systemd or launchd. It has the only rights to restart, update, set the address and read disk health. | Rights for a container | Least privilege; S1-X23 needs a native part on a Mac |
-| D-36 | TLS with a hub-made certificate protects traffic between devices. The traffic inside one Compose network has none. | TLS inside one device | ASVS V12; no gain inside one device |
+| D-36 | TLS protects traffic between devices. Both sides show a certificate. The hub CA signs one for each device when it joins; the device makes its key and sends only the public key. The traffic inside one Compose network, and on the loopback address, has none. | TLS inside one device | ASVS V12; no gain inside one device |
 | D-37 | The release version is one number for all parts, with the previous minor version supported on the bus and `/internal/v1`. | Version for each service | S1-R295, S1-R179 |
 | D-38 | On a Mac the motion service runs in the container and decodes with FFmpeg. The Apple decode adapter runs only when the user starts the motion service natively. | Motion always native | A3, S1-X23 |
 | D-39 | The community list is a checked JSON file in the repository and in each release. | A server | S1-X02 |
 | D-40 | Snapshots and best frames come from the recorder's 10 s memory in high quality. After 500 ms with no answer the motion service gives the low-resolution still. The recorder keeps this memory in each recording mode. | Send images with each detection message | Bus load; faces and plates need the high-resolution stream; D12 needs raw images |
 | D-41 | Each route group has its own description file. | One file for all routes | Chains that run together must not share a file (D-1) |
 | D-42 | The first step of a service writes `run.rs` and an empty `start` function in each module. Later chains fill the functions. | Each chain edits `run.rs` | Chains that run together must not share a file (D-1) |
+| D-43 | The bus client is `rumqttc-v5-next` at exactly 0.35.0, under the name `rumqttc`, with `use-rustls-no-provider`. Only `crates/kit/src/bus.rs` uses it. | `rumqttc` 0.25.1 | Its TLS needs a `rustls-webpki` with five advisories (G-A1) |
+| D-44 | Named time zones and local time use `jiff` with the features `alloc` and `tzdb-bundle-always` and no `std`. | `chrono` with `chrono-tz` | Both are unmaintained (G-A3); with no `std` the pure crates cannot read the clock (ST-21) |
+| D-45 | The store uses fixed SQL text. An optional filter is a bound parameter. | A query builder | A builder accepts any built string (G-A4, ST-17) |
+| D-46 | Each service has a public, an internal and a device listener. | One listener for all routes | The public port is on the home network, so a route with a device token must not answer there (R-591) |
+| D-47 | `Bus::subscribe` returns after the SUBACK and subscribes again after each new connection. | Return at once | The client sends a queued PUBLISH before an earlier SUBSCRIBE (G-A1) |
+| D-48 | The ONVIF sign-in is one function, `username_token`, in `services/stream/src/discover.rs`. It sends the SHA-1 digest of WS-UsernameToken and never the password. `Created` is the time of the camera, from `GetSystemDateAndTime`. | `PasswordText` | The protocol permits the digest or the plain password (G-A11); a camera refuses a time that differs too much from its own |
 
 ## Testing
 
@@ -354,7 +375,7 @@ All other settings are in the database and change with no restart.
 | --- | --- | --- |
 | C, R, F | Unit and property tests | Tables of inputs, `proptest` with fixed seeds, made-up tracks (D8) |
 | A | Conformance suite | The same suite for each adapter; it is skipped with a report when the device is absent; the CPU adapter always runs |
-| K | Unit and local integration | Local bus, broker on the loopback address, set clock |
+| K | Unit and local integration | Local bus, broker on the loopback address, set clock. For TLS, a `tokio-rustls` relay in front of the broker, because the pinned Mosquitto has no TLS |
 | S | Integration | SQLite in a temporary folder at T0 and T1; PostgreSQL at T2 |
 | V, P, M, D, E, N, O, L, B, Q | Service tests in process | Library calls with the local bus, set clock, fixture clips below 256 KiB, fixture ONNX models |
 | H | Route tests | In-process router, SQLite, role table |
@@ -363,4 +384,4 @@ All other settings are in the database and change with no restart.
 | U | Script and unit tests | Compose file check, agent with a fake runtime; cluster tests at T3 |
 | X | Pipeline test | Fixture clip -> motion -> detection -> engine -> database -> API at T1 |
 
-The full check (T1) runs: format, lint, type check, archtest, all unit and in-process tests of the three languages, the pipeline test, and builds of the workspace and the pages. T1 uses no network except the loopback address. Containers, PostgreSQL, a real broker with go2rtc, and the browser test run at T2. Speed, scale, cluster and long tests run at T3 or by hand on the device list.
+The full check (T1) runs: format, lint, type check, archtest, all unit and in-process tests of the three languages, the pipeline test, and builds of the workspace and the pages. T1 uses no network except the loopback address. Tests find the programs of `ci/tools.lock` in `$YW_TOOLS/bin` and `$YW_TOOLS/lib`; an absent program is a failure (ST-59). Containers, PostgreSQL, a real broker with go2rtc, and the browser test run at T2. Speed, scale, cluster and long tests run at T3 or by hand on the device list.
