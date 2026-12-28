@@ -14,4 +14,10 @@ disallowed-macros = [
 ]
 disallowed-methods = [
   { path = "sqlx::raw_sql", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::AssertSqlSafe", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder::new", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder::push", reason = "SQL uses bound parameters only (ST-17)" },
+]
+disallowed-types = [
+  { path = "sqlx::AssertSqlSafe", reason = "SQL uses bound parameters only (ST-17)" },
 ]
