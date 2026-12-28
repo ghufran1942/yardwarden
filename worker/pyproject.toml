@@ -1,0 +1,71 @@
+[project]
+name = "yw-worker"
+version = "0.1.0"
+description = "Training worker of yardwarden"
+license = "AGPL-3.0-only"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+  "httpx",
+  "numpy",
+  "onnx",
+  "onnxruntime",
+  "pillow",
+]
+
+# The training libraries bring PyTorch. Install them on the training computer
+# only: `uv sync --frozen --extra train`. The checks do not install them, so
+# product code imports them inside the function that trains.
+[project.optional-dependencies]
+train = [
+  "onnxslim",
+  "rfdetr[onnx,train]",
+  "ultralytics",
+]
+
+[dependency-groups]
+dev = [
+  "mutmut",
+  "mypy",
+  "pip-audit",
+  "pip-licenses",
+  "pytest",
+  "pytest-cov",
+  "ruff",
+]
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "D", "B", "UP", "S", "ANN", "BLE", "TRY", "PERF", "T20", "TID251"]
+
+# ST-43: a pickle file can run code. The pinned ruff has no rule S614 (G-C12).
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"torch.load".msg = "a pickle file can run code (ST-43)"
+"torch.serialization.load".msg = "a pickle file can run code (ST-43)"
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.ruff.lint.per-file-ignores]
+# pytest uses assert, and the name of a test says what it does.
+"tests/**" = ["S101", "D103"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+# The checks do not install these (extra "train").
+[[tool.mypy.overrides]]
+module = ["rfdetr.*", "torch.*", "ultralytics.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "--strict-config"]
+xfail_strict = true
+filterwarnings = ["error"]
