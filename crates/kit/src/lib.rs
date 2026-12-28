@@ -35,3 +35,6 @@ pub mod proc;
 
 /// Spool file for unsent rows.
 pub mod spool;
+
+/// TLS between devices.
+pub mod tls;
