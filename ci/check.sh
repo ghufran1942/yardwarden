@@ -3,8 +3,9 @@
 #   files  each file has a check, no conflict markers, settings files parse,
 #          shell scripts pass shellcheck and shfmt
 #   t0     files, then the Rust crates of $DEVTEAM_CHANGED, the crates that
-#          depend on them and the archtest. Without $DEVTEAM_CHANGED: all crates.
-#   t1     files, the test programs, then all crates, with a build
+#          depend on them and the archtest; then web/ with the tests related to
+#          the changed files. Without $DEVTEAM_CHANGED: all crates and tests.
+#   t1     files, the test programs, then all crates and web/, with a build
 # A new file type needs a line in check_files() and, for code, a check below.
 set -euo pipefail
 
@@ -39,7 +40,7 @@ bad = 0
 for path in sys.argv[1:]:
     try:
         with open(path, "rb") as f:
-            if path.endswith(".json"):
+            if path.endswith((".json", ".webmanifest")):
                 json.load(f)
             elif path.endswith(".plist"):
                 plistlib.load(f)
@@ -62,9 +63,9 @@ check_files() {
     case "$f" in
     LICENSE | *.md | .gitignore | .gitattributes | .DS_Store | */.DS_Store | .devteam/protected) ;;
     .devteam/config) bash -n "$f" || fail "$f has a syntax error" ;;
-    web/* | worker/*) fail "no check covers $f; add one to ci/check.sh" ;;
+    worker/*) fail "no check covers $f; add one to ci/check.sh" ;;
     *.sh) shell+=("$f") ;;
-    *.json | *.toml | *.plist | Cargo.lock) data+=("$f") ;;
+    *.json | *.toml | *.plist | Cargo.lock | web/public/*.webmanifest) data+=("$f") ;;
     *.yml | *.yaml) yaml+=("$f") ;;
     crates/*.rs | services/*.rs | tools/*.rs | tests/*.rs)
       [ -f Cargo.toml ] || fail "no check covers $f without a Cargo.toml"
@@ -73,6 +74,10 @@ check_files() {
     ci/tools.lock | crates/store/migrations/*.sql | crates/store/migrations/*.sha256 | tests/fixtures/*) ;;
     .dockerignore | deploy/Dockerfile | deploy/*.conf) ;;
     docs/* | .claude/*) ;;
+    # Checked by check_web(). Prettier reads .prettierrc.
+    web/*.ts | web/*.tsx | web/*.css | web/index.html | web/eslint.config.js | web/.prettierrc)
+      [ -f web/package.json ] || fail "no check covers $f without web/package.json"
+      ;;
     *) fail "no check covers $f; add one to ci/check.sh" ;;
     esac
   done < <(git ls-files -z --cached --others --exclude-standard)
@@ -175,12 +180,54 @@ check_rust() { # <t0|t1>
   fi
 }
 
+check_web() { # <t0|t1>
+  [ -f web/package.json ] || return 0
+  local path full=0
+  local sources=()
+  if [ "$1" = t1 ] || [ -z "${DEVTEAM_CHANGED+set}" ]; then
+    full=1
+  else
+    # A source file selects its tests. A deleted one, any other file of web/,
+    # the API description and ci/ select all tests.
+    while IFS= read -r path; do
+      # git puts quotes around a path with a space or a byte that is not ASCII.
+      path=${path#\"}
+      path=${path%\"}
+      case "$path" in
+      web/src/*.ts | web/src/*.tsx)
+        if [ -f "$path" ]; then sources+=("${path#web/}"); else full=1; fi
+        ;;
+      web/* | docs/api/* | ci/*) full=1 ;;
+      esac
+    done <<<"$DEVTEAM_CHANGED"
+  fi
+  [ "$full" -eq 1 ] || [ "${#sources[@]}" -gt 0 ] || return 0
+  # Install again only when the lock file changed (ST-46).
+  if ! cmp -s web/package-lock.json web/node_modules/.yw-lock; then
+    npm ci --prefix web --prefer-offline --no-audit --no-fund
+    cp web/package-lock.json web/node_modules/.yw-lock
+  fi
+  if [ "$1" = t1 ]; then
+    npm --prefix web run check
+    return
+  fi
+  npm --prefix web run format:check
+  npm --prefix web run lint
+  npm --prefix web run typecheck
+  if [ "$full" -eq 1 ]; then
+    npm --prefix web test
+  else
+    (cd web && npm exec --no -- vitest related --run "${sources[@]}")
+  fi
+}
+
 cd "$(dirname "$0")/.."
 case "${1:-}" in
 files) check_files ;;
 t0)
   check_files
   check_rust t0
+  check_web t0
   ;;
 t1)
   check_files
@@ -188,6 +235,7 @@ t1)
     bash ci/tools.sh --verify
   fi
   check_rust t1
+  check_web t1
   ;;
 *)
   echo "usage: bash ci/check.sh <files|t0|t1>" >&2
