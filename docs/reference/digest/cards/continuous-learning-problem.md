@@ -1,0 +1,100 @@
+# continuous-learning-problem
+
+Ekya terms, retraining and inference tradeoffs, optimization problem. Locators: `sources/<ID>.md`.
+
+## Problem and claims
+- S17-D01: Data drift: live video data diverges significantly from the data that was used for training
+- S17-C64: Drop in the accuracy of edge DNNs due to data drift = 22%
+- S17-D02: Retraining window: the period between two retrainings; a sample of the data accumulated during each window is used for retraining
+- S17-D03: Continuous learning: edge DNNs are incrementally (periodically) retrained on new video samples even as some earlier knowledge is retained
+- S17-D04: Retraining configuration: the hyperparameters of a retraining job, e.g. number of training epochs, that substantially impact resource demand and accuracy
+- S17-D05: Inference configuration: settings of an inference job like frame sampling and resolution that impact the accuracy and the resources needed to keep up with analyzing the live video
+- S17-R01: In each retraining window, decide which of the edge models to retrain
+- S17-R02: In each retraining window, allocate the edge server's GPU resources among the retraining and inference jobs
+- S17-R03: In each retraining window, select the configurations of the retraining and inference jobs
+- S17-X01: The inference accuracy at any point in time does not drop below a minimum value, so that the outputs remain useful to the application
+- S17-R04: The objective of the three decisions is to maximize the inference accuracy averaged over the retraining window, aggregating the accuracies during and after the retrainings
+- S17-R05: The scheduler prioritizes retraining the models of those video streams whose characteristics have changed the most
+- S17-X02: The scheduler decides against retraining the models which do not improve the target metric (inference accuracy averaged over the retraining window)
+- S17-C01: GPU allocations are considered only in coarse fractions (e.g., 10%)
+- S17-X03: The scheduler does not change allocations to jobs during the retraining
+- S17-R06: The micro-profiler observes the accuracy of the retraining configurations on a small subset of the training data in the retraining window with just a few epochs, and extrapolates to the accuracies when retrained on a larger dataset for many more epochs
+- S17-R07: Micro-profiling is restricted to only a small set of promising retraining configurations
+- S17-C02: Micro-profiler efficiency = 100× more efficient than exhaustive profiling (all configurations on the entire training data)
+- S17-C03: Micro-profiler accuracy estimation error = 5.8% (median absolute error)
+- S17-R08: To estimate resource demands, the micro-profiler measures the retraining duration per epoch when 100% of the GPU is allocated, and scales for different allocations, epochs, and training data sizes
+- S17-C04: Accuracy gain of Ekya over the baseline scheduler = 29% higher ("upto 29%" in §6)
+- S17-C05: GPU resources the baseline needs to reach the same accuracy as Ekya = 4× more
+- S17-C06: Released datasets = 135 hours of videos and corresponding labels; source code and datasets at aka.ms/ekya
+- S17-I01: Deployment: cameras connect over a local network to one edge server with consumer-grade GPUs that runs DNN inference and retraining containers
+- S17-C07: A typical edge server supports tens of video streams, with customized models for each stream
+- S17-X23: Network links out of the edge locations experience outages; edge compute provides robustness against disconnection to the cloud and prevents disruptions
+- S17-X04: Videos often contain sensitive and private data that users do not want sent to the cloud (e.g., many EU cities legally mandate that traffic videos be processed on-premise)
+- S17-R09: For network cost and video privacy, it is preferred to run both inference and retraining on the edge compute device itself without relying on the cloud
+- S17-C08: Uplink of LTE cellular or satellite links = 3 − 10Mb/s, which can only support a couple of 1080p 30 fps HD video streams
+- S17-D06: Specialized and compressed DNN: a model with far fewer weights and shallower architecture, trained to only recognize the limited objects and scenes specific to each video stream
+- S17-R10: Edge DNNs have to be continuously updated with recent data and changing object distributions to maintain a high accuracy
+- S17-R11: Ekya uses a modified version of the iCaRL learning algorithm to on-board new classes and to adapt to the changing characteristics of the existing classes
+- S17-D07: Golden model: a highly accurate but expensive model (deeper architecture with large number of weights), trained on a large dataset, from which the labels for retraining are obtained because manual labeling is not feasible
+- S17-C09: Golden model accuracy = 87% on Cityscapes and 84% on Waymo
+- S17-X05: The golden model cannot keep up with inference on the live videos, so it is used to label only a small fraction of the videos in the retraining window
+- S17-D08: Knowledge distillation: supervising a low-cost "student" model with a high-cost "teacher" model
+- S17-C10: Cityscapes example: video data divided into ten fixed retraining windows of 200s
+- S17-R12: Class distribution shift for each window is measured with cosine similarity
+- S17-X06: High class distribution similarity does not guarantee high accuracy, because illumination, pose and appearance differences are also forms of data drift
+
+## Tradeoffs and example
+- S17-C11: Accuracy of continuous retraining on the most recent data = higher than the other training options by up to 22%
+- S17-C12: ResNet101 is 13× slower than the compressed ResNet18
+- S17-X24: Retraining is periodic with far higher compute demands than inference, so statically provisioning compute for retraining causes idling
+- S17-D09: GPU seconds: the duration taken for retraining with 100% GPU allocation
+- S17-D10: Pareto boundary of configurations: for every non-Pareto configuration, there is at least one Pareto configuration that is better than it in both accuracy and GPU cost
+- S17-R13: Retraining fewer layers of the DNN ("freezing" more layers), or training on fewer data samples, consumes lesser GPU resources but produces a model with lower accuracy
+- S17-C13: Subsampling α: α=0.2 -> ~61% at ~4 GPU seconds; α=0.5 -> ~69% at ~16 GPU seconds; α=1 -> ~75% at ~62 GPU seconds
+- S17-C14: Layers trained β: β=0.1 -> ~66% at ~3 GPU seconds; β=0.5 -> ~71% at ~43 GPU seconds; β=1 -> ~74% at ~80 GPU seconds
+- S17-I02: Retraining hyperparameters varied for ResNet18: number of training epochs, batch sizes, number of neurons in the last layer, number of frozen layers, and fraction of training data
+- S17-C15: Spread in resource usage (GPU seconds) across retraining configurations = up to a factor of 200×
+- S17-C16: Two configurations with the same accuracy (∼ 76%) have GPU demands that vary by 6×
+- S17-X25: The accuracy spread across retraining configurations is dependent on the extent of data drift; retraining on visually similar data with little drift results in a narrower spread
+- S17-R14: When a reduced allocation increases the processing latency per frame, the inference pipeline sub-samples the incoming frames to match the processing rate, which reduces inference accuracy
+- S17-R15: Existing efficient inference profilers [37] supply the resource-accuracy relationship for inference configurations and are used to ensure that the inference pipelines keep up with analyzing the live video streams
+- S17-R16: Each retraining uses data samples accumulated since the beginning of the last retraining
+- S17-C17: Continuous learning targets retraining windows of tens of seconds to few minutes; the §3.2 example uses 120 seconds
+- S17-R17: The solution works with any given window duration for its decisions
+- S17-C18: Example start of retraining window 1: camera A inference accuracy = 65%, camera B inference accuracy = 50%
+- S17-C19: Video A Cfg1A: window 1 end accuracy 75, GPU seconds 85; window 2 end accuracy 95, GPU seconds 90
+- S17-C20: Video A Cfg2A (*): window 1 end accuracy 70, GPU seconds 65; window 2 end accuracy 90, GPU seconds 40; (*) = picked by the accuracy-optimized scheduler
+- S17-C21: Video B Cfg1B: window 1 end accuracy 90, GPU seconds 80; window 2 end accuracy 98, GPU seconds 80
+- S17-C22: Video B Cfg2B (*): window 1 end accuracy 85, GPU seconds 50; window 2 end accuracy 90, GPU seconds 70; (*) = picked by the accuracy-optimized scheduler
+- S17-D11: Uniform scheduling (baseline): evenly splits the GPUs between video streams, each stream evenly partitions its GPUs between retraining and inference, and the retraining configuration with the highest accuracy is always picked
+- S17-C23: Example with 3 GPUs, 2 streams, two windows of 120s: average inference accuracy = 56% for the uniform scheduler, 73% for the accuracy-optimized scheduler
+- S17-C24: a_MIN = 40% in the example; a_MIN = minimum inference accuracy that inference must never drop below
+- S17-C25: Uniform scheduler, window 1, during retraining: video A inference accuracy 65% → 49%, video B 50% → 37.5%
+- S17-C65: Uniform scheduler, window 2, during retraining: video A inference accuracy 56%, video B 67%
+- S17-C66: Accuracy-optimized scheduler, during retraining: video B inference accuracy 40% in window 1, video A 56% in window 2
+- S17-C26: GPUs the uniform scheduler needs to match the accuracy-optimized scheduler in the example = 6 GPUs instead of 3 GPUs
+- S17-R18: The scheduler selects hyperparameter configurations based on their accuracy improvements relative to their GPU cost
+- S17-R19: The scheduler prioritizes retraining tasks that yield higher accuracy, so there is more time to reap the benefit from retraining
+- S17-C67: Example: the scheduler prioritizes B's retraining in window 1, as its inference accuracy after retraining increases by 35% (compared to 5% for video A)
+- S17-R20: The scheduler controls the accuracy drops during retraining by balancing the retraining time and the resources taken away from inference
+
+## Formulation
+- S17-X07: All work must be done in G GPUs, where G = total number of GPUs
+- S17-F01: Total compute capability = G · ‖T‖ GPU-time; G = total number of GPUs; ‖T‖ = duration of the retraining window T
+- S17-I03: Decision per video v ∈ V in window T: (1) retraining configuration γ ∈ Γ (γ = ∅ means no retraining); (2) inference configuration λ ∈ Λ; (3) GPUs, in multiples of δ, for retraining (R) and inference (I)
+- S17-D12: V: set of video streams; v: a video stream (v ∈ V)
+- S17-D13: T: a retraining window with duration ‖T‖
+- S17-D14: Γ: set of all retraining configurations; γ: a retraining configuration (γ ∈ Γ)
+- S17-D15: Λ: set of all inference configurations; λ: an inference configuration (λ ∈ Λ)
+- S17-D16: G: total number of GPUs
+- S17-D17: δ: the unit for GPU resource allocation; the smallest granularity of GPU allocation
+- S17-D18: A_T(v,γ,λ,R,I): inference accuracy for video v for given configurations and allocations, averaged across the window T
+- S17-D19: C_T(v,γ,λ): compute cost in GPU-time for video v for given configurations and allocations
+- S17-D20: φ_{vγλRI} ∈ {0,1}: binary variable; φ_{vγλRI} = 1 iff retraining config γ, inference config λ, Rδ GPUs for retraining and Iδ GPUs for inference are used for video v
+- S17-F02: arg max_{φ_{vγλRI}} (1/‖V‖) · Σ_{∀v∈V, ∀γ∈Γ, ∀λ∈Λ, ∀R, ∀I∈{0,1,...,G/δ}} φ_{vγλRI} · A_T(v,γ,λ,R,I); V = set of video streams; v = a video stream; Γ, γ = set of retraining configurations and a member; Λ, λ = set of inference configurations and a member; R, I = GPU allocation units (of δ) for retraining and inference; G = total number of GPUs; δ = unit of GPU allocation; φ_{vγλRI} ∈ {0,1} = 1 iff that combination is used for v; A_T = inference accuracy of v averaged over window T
+- S17-F03: Σ_{∀v∈V, ∀γ∈Γ, ∀λ∈Λ, ∀R, ∀I} φ_{vγλRI} · C_T(v,γ,λ) ≤ G‖T‖; C_T(v,γ,λ) = compute cost in GPU-time for video v; G = total number of GPUs; ‖T‖ = duration of the retraining window; φ, v, V, γ, Γ, λ, Λ, R, I as in the eq.1 objective: binary choice variable, video stream and set, retraining configuration and set, inference configuration and set, retraining and inference allocation in units of δ
+- S17-F04: Σ_{∀v∈V, ∀γ∈Γ, ∀λ∈Λ, ∀R, ∀I} φ_{vγλRI} · (R + I) ≤ G/δ; R, I = retraining and inference allocation in units of δ; G = total number of GPUs; δ = unit of GPU allocation; φ = binary choice variable; v, V = video stream and set; γ, Γ = retraining configuration and set; λ, Λ = inference configuration and set
+- S17-F05: Σ_{∀γ∈Γ, ∀λ∈Λ, ∀R, ∀I} φ_{vγλRI} ≤ 1, ∀v ∈ V; φ = binary choice variable; v, V = video stream and set; γ, Γ = retraining configuration and set; λ, Λ = inference configuration and set; R, I = retraining and inference allocation in units of δ
+- S17-X08: The GPU allocation does not exceed the available GPU-time G‖T‖ in the retraining window
+- S17-X09: The instantaneous allocation (in multiples of δ) never exceeds the available GPUs
+- S17-X10: At most one configuration is picked for retraining and inference each for a video v

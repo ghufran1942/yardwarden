@@ -1,0 +1,102 @@
+# image-text-model-training
+
+CLIP architecture, loss pseudocode, training data and hyper-parameters. Locators: `sources/<ID>.md`.
+
+## Requirement
+- S1-R91: Feature: search of events by text.
+- S1-X42: An outside AI service receives images only if the user turns it on for a camera.
+
+## Approach and data
+- S7-D01: CLIP: Contrastive Language-Image Pre-training; a simplified version of ConVIRT trained from scratch on (image, text) pairs with natural language supervision
+- S7-C01: Pre-training dataset size = 400 million (image, text) pairs collected from the internet
+- S7-I01: Code and pre-trained model weights are released at https://github.com/OpenAI/CLIP
+- S7-R01: Three stages: (1) contrastive pre-training of image encoder and text encoder on batches of (image, text) pairs; (2) create dataset classifier from label text by embedding "A photo of a {object}." for each class with the text encoder; (3) use for zero-shot prediction by comparing the image embedding I_1 with T_1 ... T_N
+- S7-F01: Pairing matrix entries I_i·T_j for i, j = 1..N; correct pairs are the diagonal I_i·T_i; I_i = image embedding of example i, T_j = text embedding of example j, N = batch size
+- S7-C02: Series of eight CLIP models trained, spanning almost 2 orders of magnitude of compute
+- S7-C03: Prior ImageNet accuracy reference points: 11.5% zero-shot (Li et al. 2017); 88.4% state of the art (Xie et al. 2020); 50% classic computer vision approaches (Deng et al. 2012)
+- S7-C175: Prior work reference points: weakly supervised pre-training limits supervision to 1000 and 18291 classes respectively (Mahajan et al. 2018; Kolesnikov et al. 2019 and Dosovitskiy et al. 2020 on JFT-300M); models pre-trained on ImageNet-related Instagram hashtags increased accuracy by over 5% when fine-tuned to ImageNet; VirTex, ICMLM, and ConVIRT trained for accelerator days on one to two hundred thousand images
+- S7-C04: Zero-shot ImageNet training efficiency: bag-of-words prediction = 3X efficiency over the transformer language model; bag-of-words contrastive (CLIP) = a further 4X efficiency over bag-of-words prediction; x axis 2M, 33M, 67M, 134M, 268M, 400M images processed
+- S7-D02: Natural language supervision: learning perception from supervision contained in natural language, i.e. natural language used as a training signal
+- S7-C05: Existing dataset sizes: MS-COCO and Visual Genome approximately 100,000 training photos each; YFCC100M 100 million photos; Instagram photos (Mahajan et al. 2018) up to 3.5 billion
+- S7-C06: YFCC100M filtered to keep only images with natural language titles and/or descriptions in English shrinks by a factor of 6 to 15 million photos
+- S7-R02: Dataset construction searches for (image, text) pairs whose text includes one of a set of 500,000 queries
+- S7-C07: Query set size = 500,000 queries
+- S7-R03: Base query list is all words occurring at least 100 times in the English version of Wikipedia, augmented with bi-grams with high pointwise mutual information, the names of all Wikipedia articles above a certain search volume, and all WordNet synsets not already in the query list
+- S7-C08: Class balance limit: up to 20,000 (image, text) pairs per query
+- S7-D03: WIT (WebImageText): the constructed dataset of 400 million (image, text) pairs, with a total word count similar to the WebText dataset used to train GPT-2
+- S7-C09: Training compute reference points: ResNeXt101-32x48d = 19 GPU years (Mahajan et al. 2018); Noisy Student EfficientNet-L2 = 33 TPUv3 core-years (Xie et al. 2020)
+- S7-C176: Prior work reference points: ResNeXt101-32x48d and Noisy Student EfficientNet-L2 were trained to predict only 1000 ImageNet classes; generative models of images require over an order of magnitude more compute than contrastive models with the same performance (Chen et al. 2020a)
+- S7-R04: Training efficiency was the metric used to select the final pre-training method
+- S7-C10: A 63 million parameter transformer language model captioning baseline, using twice the compute of its ResNet-50 image encoder, learns to recognize ImageNet classes three times slower than a bag-of-words prediction baseline
+- S7-R05: The proxy task predicts only which text as a whole is paired with which image, not the exact words of that text
+- S7-R06: Given a batch of N (image, text) pairs, CLIP is trained to predict which of the N × N possible (image, text) pairings across a batch actually occurred
+- S7-F02: Objective: maximize the cosine similarity of the image and text embeddings of the N real pairs in the batch while minimizing the cosine similarity of the embeddings of the N^2 - N incorrect pairings; N = batch size
+- S7-R07: Training optimizes a symmetric cross entropy loss over the similarity scores
+- S7-D04: Multi-class N-pair loss / InfoNCE loss: names under which the batch construction technique and objective were introduced (Sohn 2016) and popularized (Oord et al. 2018)
+- S7-R08: CLIP is trained from scratch without initializing the image encoder with ImageNet weights or the text encoder with pre-trained weights
+- S7-X01: No non-linear projection is used between the representation and the contrastive embedding space
+- S7-R09: Only a linear projection maps from each encoder's representation to the multi-modal embedding space
+- S7-X02: The text transformation function t_u of Zhang et al. (2020), which samples a single sentence at uniform from the text, is removed
+- S7-R10: A random square crop from resized images is the only data augmentation used during training
+- S7-R11: The temperature parameter τ, which controls the range of the logits in the softmax, is directly optimized during training as a log-parameterized multiplicative scalar
+- S7-R12: ResNet image encoder: ResNet-50 base with the ResNet-D improvements (He et al. 2019) and antialiased rect-2 blur pooling (Zhang 2019)
+- S7-R13: ResNet image encoder replaces the global average pooling layer with attention pooling: a single layer of "transformer-style" multi-head QKV attention where the query is conditioned on the global average-pooled representation of the image
+- S7-I02: image_encoder - ResNet or Vision Transformer; text_encoder - CBOW or Text Transformer
+- S7-I03: I[n, h, w, c] - minibatch of aligned images; n = batch size, h = height, w = width, c = channels
+- S7-I04: T[n, l] - minibatch of aligned texts; n = batch size, l = text length
+- S7-I05: W_i[d_i, d_e] - learned proj of image to embed; d_i = image feature dimension, d_e = joint embedding dimension
+- S7-I06: W_t[d_t, d_e] - learned proj of text to embed; d_t = text feature dimension, d_e = joint embedding dimension
+- S7-I07: t - learned temperature parameter
+- S7-F03: I_f = image_encoder(I) #[n, d_i]; I = image minibatch [n, h, w, c], I_f = image features
+- S7-F04: T_f = text_encoder(T) #[n, d_t]; T = text minibatch [n, l], T_f = text features
+- S7-F05: I_e = l2_normalize(np.dot(I_f, W_i), axis=1) #[n, d_e]; I_f = image features [n, d_i], W_i = learned image projection [d_i, d_e], I_e = joint multimodal image embedding
+- S7-F06: T_e = l2_normalize(np.dot(T_f, W_t), axis=1) #[n, d_e]; T_f = text features [n, d_t], W_t = learned text projection [d_t, d_e], T_e = joint multimodal text embedding
+- S7-F07: logits = np.dot(I_e, T_e.T) * np.exp(t) #[n, n]; scaled pairwise cosine similarities; I_e, T_e = L2-normalized embeddings [n, d_e], t = learned temperature parameter
+- S7-F08: labels = np.arange(n); n = batch size
+- S7-F09: loss_i = cross_entropy_loss(logits, labels, axis=0); logits [n, n], labels = np.arange(n)
+- S7-F10: loss_t = cross_entropy_loss(logits, labels, axis=1); logits [n, n], labels = np.arange(n)
+- S7-F11: loss = (loss_i + loss_t)/2; symmetric loss function; loss_i = cross entropy on axis 0, loss_t = cross entropy on axis 1
+- S7-R14: ViT image encoder adds an additional layer normalization to the combined patch and position embeddings before the transformer and uses a slightly different initialization scheme
+- S7-R15: The text encoder is a Transformer (Vaswani et al. 2017) with the architecture modifications described in Radford et al. (2019)
+- S7-C11: Text encoder base size: 63M parameters, 12 layers, 512 wide, 8 attention heads
+- S7-C12: Text tokenizer: lower-cased byte pair encoding (BPE) with a 49,152 vocab size
+- S7-C13: Text max sequence length capped at 76
+- S7-I08: The text sequence is bracketed with [SOS] and [EOS] tokens
+- S7-R16: The activations of the highest layer of the transformer at the [EOS] token are the feature representation of the text, which is layer normalized and then linearly projected into the multi-modal embedding space
+- S7-R17: Masked self-attention is used in the text encoder
+- S7-R18: ResNet image encoders are scaled by allocating additional compute equally to increasing the width, depth, and resolution of the model
+- S7-R19: For the text encoder only the width is scaled, proportional to the calculated increase in width of the ResNet, and the depth is not scaled at all
+- S7-C14: Models trained: 5 ResNets (ResNet-50, ResNet-101, RN50x4, RN50x16, RN50x64) and 3 Vision Transformers (ViT-B/32, ViT-B/16, ViT-L/14)
+- S7-D05: RN50x4, RN50x16, RN50x64: models that follow EfficientNet-style scaling and use approximately 4x, 16x, and 64x the compute of a ResNet-50
+- S7-C15: Training length = 32 epochs for all models
+- S7-R20: Optimizer is Adam with decoupled weight decay regularization applied to all weights that are not gains or biases
+- S7-R21: The learning rate is decayed using a cosine schedule
+- S7-R22: Initial hyper-parameters were set by grid searches, random search, and manual tuning on the baseline ResNet-50 model trained for 1 epoch, then adapted heuristically for larger models
+- S7-C16: Learnable temperature parameter τ initialized to the equivalent of 0.07
+- S7-X03: τ is clipped to prevent scaling the logits by more than 100, which was found necessary to prevent training instability
+- S7-C17: Minibatch size = 32,768
+- S7-R23: Mixed-precision, gradient checkpointing, half-precision Adam statistics, and half-precision stochastically rounded text encoder weights are used to accelerate training and save memory
+- S7-R24: The calculation of embedding similarities is sharded, with individual GPUs computing only the subset of the pairwise similarities necessary for their local batch of embeddings
+- S7-C18: Training time: RN50x64 = 18 days on 592 V100 GPUs; largest Vision Transformer = 12 days on 256 V100 GPUs
+- S7-R25: ViT-L/14 is also pre-trained at a higher 336 pixel resolution for one additional epoch
+- S7-D06: ViT-L/14@336px: ViT-L/14 pre-trained at 336 pixel resolution for one additional epoch; unless otherwise specified, results reported as "CLIP" use this model
+
+## Hyper-parameters
+- S7-C146: Batch size = 32768
+- S7-C147: Vocabulary size = 49408
+- S7-C148: Training epochs = 32
+- S7-C149: Maximum temperature = 100.0
+- S7-C150: Weight decay = 0.2
+- S7-C151: Warm-up iterations = 2000
+- S7-C152: Adam β_1 = 0.9
+- S7-C153: Adam β_2 = 0.999 (ResNet), 0.98 (ViT)
+- S7-C154: Adam ε = 10^-8 (ResNet), 10^-6 (ViT)
+- S7-C155: RN50: learning rate 5 × 10^-4; embedding dimension 1024; input resolution 224; ResNet blocks (3, 4, 6, 3), width 2048; text transformer layers 12, width 512, heads 8
+- S7-C156: RN101: learning rate 5 × 10^-4; embedding dimension 512; input resolution 224; ResNet blocks (3, 4, 23, 3), width 2048; text transformer layers 12, width 512, heads 8
+- S7-C157: RN50x4: learning rate 5 × 10^-4; embedding dimension 640; input resolution 288; ResNet blocks (4, 6, 10, 6), width 2560; text transformer layers 12, width 640, heads 10
+- S7-C158: RN50x16: learning rate 4 × 10^-4; embedding dimension 768; input resolution 384; ResNet blocks (6, 8, 18, 8), width 3072; text transformer layers 12, width 768, heads 12
+- S7-C159: RN50x64: learning rate 3.6 × 10^-4; embedding dimension 1024; input resolution 448; ResNet blocks (3, 15, 36, 10), width 4096; text transformer layers 12, width 1024, heads 16
+- S7-C160: ViT-B/32: learning rate 5 × 10^-4; embedding dimension 512; input resolution 224; vision transformer layers 12, width 768, heads 12; text transformer layers 12, width 512, heads 8
+- S7-C161: ViT-B/16: learning rate 5 × 10^-4; embedding dimension 512; input resolution 224; vision transformer layers 12, width 768, heads 12; text transformer layers 12, width 512, heads 8
+- S7-C162: ViT-L/14: learning rate 4 × 10^-4; embedding dimension 768; input resolution 224; vision transformer layers 24, width 1024, heads 16; text transformer layers 12, width 768, heads 12
+- S7-C163: ViT-L/14-336px: learning rate 2 × 10^-5; embedding dimension 768; input resolution 336; vision transformer layers 24, width 1024, heads 16; text transformer layers 12, width 768, heads 12

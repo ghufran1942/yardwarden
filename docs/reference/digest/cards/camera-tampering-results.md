@@ -1,0 +1,94 @@
+# camera-tampering-results
+
+Feature comparison tables, ROC, accuracy at the optimal threshold. Locators: `sources/<ID>.md`.
+
+## Threshold
+- S11-D18: Optimal threshold: the point on the ROC curve where the difference between the true positive rate (TPR) and the false-positive rate (FPR) is maximum.
+
+## Prediction error and deviation
+- S11-R52: Covered tampering is detected better than defocussed and moved tampering; more features are able to detect defocussed tampering than covered and moved tampering.
+- S11-C32: p <= 0.05 implies a significant difference in the mean, for t-tests between the prediction error of different features over 24 hours.
+- S11-C33: p-value of t-tests of prediction error, b1 against: b1 –, b2 0.072, b3 0.005, b4 5xe-6, e1 0.861, e2 0.001, e3 0.863, e4 0.129, k1 0.179, k2 0.012
+- S11-C34: p-value of t-tests of prediction error, b2 against: b1 0.072, b2 –, b3 0.010, b4 0.346, e1 0.084, e2 0.190, e3 0.084, e4 0.319, k1 0.953, k2 0.811
+- S11-C35: p-value of t-tests of prediction error, b3 against: b1 0.005, b2 0.010, b3 –, b4 6xe-9, e1 0.006, e2 9xe-5, e3 0.006, e4 0.001, k1 0.053, k2 1xe-4
+- S11-C36: p-value of t-tests of prediction error, b4 against: b1 5xe-6, b2 0.346, b3 6xe-9, b4 –, e1 1xe-5, e2 0.465, e3 1xe-5, e4 0.003, k1 0.407, k2 0.085
+- S11-C37: p-value of t-tests of prediction error, e1 against: b1 0.861, b2 0.084, b3 0.006, b4 1xe-5, e1 –, e2 0.001, e3 0.998, e4 0.176, k1 0.198, k2 0.017
+- S11-C38: p-value of t-tests of prediction error, e2 against: b1 0.001, b2 0.190, b3 9xe-5, b4 0.465, e1 0.001, e2 –, e3 0.001, e4 0.012, k1 0.230, k2 0.073
+- S11-C39: p-value of t-tests of prediction error, e3 against: b1 0.863, b2 0.084, b3 0.006, b4 1xe-5, e1 0.998, e2 0.001, e3 –, e4 0.175, k1 0.197, k2 0.017
+- S11-C40: p-value of t-tests of prediction error, e4 against: b1 0.129, b2 0.319, b3 0.001, b4 0.003, e1 0.176, e2 0.012, e3 0.175, e4 –, k1 0.467, k2 0.256
+- S11-C41: p-value of t-tests of prediction error, k1 against: b1 0.179, b2 0.953, b3 0.053, b4 0.407, e1 0.198, e2 0.230, e3 0.197, e4 0.467, k1 –, k2 0.900
+- S11-C42: p-value of t-tests of prediction error, k2 against: b1 0.012, b2 0.811, b3 0.000, b4 0.085, e1 0.017, e2 0.073, e3 0.017, e4 0.256, k1 0.900, k2 –
+- S11-C43: Feature b1 sRMSE: prediction under normal operating conditions 0.390; deviation under tampering: Covered 0.3483, Defocussed 0.1420, Moved 0.0864.
+- S11-C44: Feature b2 sRMSE: prediction under normal operating conditions 1.044; deviation under tampering: Covered 0.2665, Defocussed 0.1190, Moved 0.1802.
+- S11-C45: Feature b3 sRMSE: prediction under normal operating conditions 0.122; deviation under tampering: Covered 0.7154, Defocussed 0.1669, Moved 0.3540.
+- S11-C46: Feature b4 sRMSE: prediction under normal operating conditions 1.414; deviation under tampering: Covered 0.1631, Defocussed 0.1153, Moved 0.1918.
+- S11-C47: Feature e1 sRMSE: prediction under normal operating conditions 0.413; deviation under tampering: Covered 0.4178, Defocussed 0.1880, Moved 0.1696.
+- S11-C48: Feature e2 sRMSE: prediction under normal operating conditions 1.718; deviation under tampering: Covered 1.0810, Defocussed 0.2846, Moved 0.3275.
+- S11-C49: Feature e3 sRMSE: prediction under normal operating conditions 0.413; deviation under tampering: Covered 0.4178, Defocussed 0.1880, Moved 0.1696.
+- S11-C50: Feature e4 sRMSE: prediction under normal operating conditions 0.664; deviation under tampering: Covered 0.2447, Defocussed 0.1213, Moved 0.1527.
+- S11-C51: Feature k1 sRMSE: prediction under normal operating conditions 1.011; deviation under tampering: Covered 4.4555, Defocussed 0.0490, Moved 0.0744.
+- S11-C52: Feature k2 sRMSE: prediction under normal operating conditions 0.949; deviation under tampering: Covered 0.1237, Defocussed 0.0455, Moved 0.0447.
+- S11-C53: Feature b1 ROC AUC over the tampering dataset: Covered 0.44, Defocussed 0.52, Moved 0.42.
+- S11-C54: Feature b2 ROC AUC over the tampering dataset: Covered 0.67, Defocussed 0.49, Moved 0.52.
+- S11-C55: Feature b3 ROC AUC over the tampering dataset: Covered 0.44, Defocussed 0.53, Moved 0.43.
+- S11-C56: Feature b4 ROC AUC over the tampering dataset: Covered 0.62, Defocussed 0.52, Moved 0.46.
+- S11-C57: Feature e1 ROC AUC over the tampering dataset: Covered 0.33, Defocussed 0.57, Moved 0.47.
+- S11-C58: Feature e2 ROC AUC over the tampering dataset: Covered 0.32, Defocussed 0.62, Moved 0.54.
+- S11-C59: Feature e3 ROC AUC over the tampering dataset: Covered 0.33, Defocussed 0.57, Moved 0.47.
+- S11-C60: Feature e4 ROC AUC over the tampering dataset: Covered 0.62, Defocussed 0.39, Moved 0.52.
+- S11-C61: Feature k1 ROC AUC over the tampering dataset: Covered 0.35, Defocussed 0.58, Moved 0.47.
+- S11-C62: Feature k2 ROC AUC over the tampering dataset: Covered 0.36, Defocussed 0.53, Moved 0.46.
+- S11-X13: The reported accuracies use a constant threshold and are not the upper limit on the detection ability of a feature; an adaptive thresholding mechanism can improve the detection accuracy for each feature.
+- S11-R36: Performance at the optimal threshold is computed on four groups of the tampered dataset: three with exclusively one type of tampering, and a fourth with all types that labels images only as tampered or normal (unified).
+- S11-X14: At the optimal threshold, k1 fails to detect covered tampering and labels all the images as normal, yet shows a high accuracy value because the ratio of normal images to covered images is large; as it fails to detect any covered images, its f1-score is not defined.
+
+## Accuracy at the optimal threshold
+- S11-X17: At the optimal threshold, e4 fails to detect defocussed tampering completely and labels all the images as normal; it produces the highest accuracy for the same reason as k1 for covered tampering (S11-X14). Table V prints its f1 score as 0.0 (S11-C80).
+- S11-R37: Covered tampering at the optimal threshold: b2 has the highest accuracy and f1-score and the least number of false positives while detecting 35% of the covered tampering; background features detect covered tampering better than edge and keypoint features.
+- S11-R53: Features b1, b2, b3, b4 and e4 display a capability to detect covered tampering; e4 produces a large number of true positives, but also a large number of false positives, compared to the background based methods.
+- S11-C63: Covered tampering detection at optimal threshold, feature b1: tn 165061, fp 26915, fn 17109, tp 4671, Accuracy 0.794, f1 score 0.175.
+- S11-C64: Covered tampering detection at optimal threshold, feature b2: tn 177187, fp 14789, fn 13801, tp 7979, Accuracy 0.866, f1 score 0.358.
+- S11-C65: Covered tampering detection at optimal threshold, feature b3: tn 168806, fp 23069, fn 16677, tp 5103, Accuracy 0.813, f1 score 0.204.
+- S11-C66: Covered tampering detection at optimal threshold, feature b4: tn 164445, fp 27531, fn 14452, tp 7328, Accuracy 0.803, f1 score 0.258.
+- S11-C67: Covered tampering detection at optimal threshold, feature e1: tn 2639, fp 189237, fn 12, tp 21768, Accuracy 0.114, f1 score 0.187.
+- S11-C68: Covered tampering detection at optimal threshold, feature e2: tn 888, fp 190988, fn 0, tp 21780, Accuracy 0.106, f1 score 0.185.
+- S11-C69: Covered tampering detection at optimal threshold, feature e3: tn 2639, fp 189237, fn 12, tp 21768, Accuracy 0.114, f1 score 0.187.
+- S11-C70: Covered tampering detection at optimal threshold, feature e4: tn 121058, fp 70818, fn 7785, tp 13995, Accuracy 0.632, f1 score 0.262.
+- S11-C71: Covered tampering detection at optimal threshold, feature k1: tn 191876, fp 0, fn 21780, tp 0, Accuracy 0.898, f1 score -.
+- S11-C72: Covered tampering detection at optimal threshold, feature k2: tn 3, fp 191873, fn 0, tp 21780, Accuracy 0.101, f1 score 0.185.
+- S11-C73: Defocussed tampering detection at optimal threshold, feature b1: tn 30913, fp 161063, fn 1545, tp 20235, Accuracy 0.239, f1 score 0.199.
+- S11-C74: Defocussed tampering detection at optimal threshold, feature b2: tn 29563, fp 162413, fn 1274, tp 20506, Accuracy 0.234, f1 score 0.200.
+- S11-C75: Defocussed tampering detection at optimal threshold, feature b3: tn 37663, fp 154212, fn 1878, tp 19902, Accuracy 0.269, f1 score 0.203.
+- S11-C76: Defocussed tampering detection at optimal threshold, feature b4: tn 48199, fp 143777, fn 2195, tp 19585, Accuracy 0.317, f1 score 0.211.
+- S11-C77: Defocussed tampering detection at optimal threshold, feature e1: tn 132640, fp 59236, fn 10972, tp 10808, Accuracy 0.671, f1 score 0.235.
+- S11-C78: Defocussed tampering detection at optimal threshold, feature e2: tn 150946, fp 40930, fn 11562, tp 10218, Accuracy 0.754, f1 score 0.280.
+- S11-C79: Defocussed tampering detection at optimal threshold, feature e3: tn 132640, fp 59236, fn 10972, tp 10808, Accuracy 0.671, f1 score 0.235.
+- S11-C80: Defocussed tampering detection at optimal threshold, feature e4: tn 191876, fp 0, fn 21780, tp 0, Accuracy 0.898, f1 score 0.0.
+- S11-C81: Defocussed tampering detection at optimal threshold, feature k1: tn 89556, fp 102320, fn 7415, tp 14365, Accuracy 0.486, f1 score 0.207.
+- S11-C82: Defocussed tampering detection at optimal threshold, feature k2: tn 109452, fp 82424, fn 10267, tp 11513, Accuracy 0.566, f1 score 0.198.
+- S11-C83: Moved tampering detection at optimal threshold, feature b1: tn 171707, fp 20269, fn 18774, tp 3006, Accuracy 0.817, f1 score 0.133.
+- S11-C84: Moved tampering detection at optimal threshold, feature b2: tn 52806, fp 139170, fn 4530, tp 17250, Accuracy 0.327, f1 score 0.193.
+- S11-C85: Moved tampering detection at optimal threshold, feature b3: tn 153428, fp 38447, fn 16335, tp 5445, Accuracy 0.743, f1 score 0.165.
+- S11-C86: Moved tampering detection at optimal threshold, feature b4: tn 38937, fp 153039, fn 3996, tp 17784, Accuracy 0.265, f1 score 0.184.
+- S11-C87: Moved tampering detection at optimal threshold, feature e1: tn 13334, fp 178542, fn 536, tp 21244, Accuracy 0.161, f1 score 0.191.
+- S11-C88: Moved tampering detection at optimal threshold, feature e2: tn 41363, fp 150513, fn 3004, tp 18776, Accuracy 0.281, f1 score 0.196.
+- S11-C89: Moved tampering detection at optimal threshold, feature e3: tn 13334, fp 178542, fn 536, tp 21244, Accuracy 0.161, f1 score 0.191.
+- S11-C90: Moved tampering detection at optimal threshold, feature e4: tn 95083, fp 96793, fn 8576, tp 13204, Accuracy 0.506, f1 score 0.200.
+- S11-C91: Moved tampering detection at optimal threshold, feature k1: tn 5428, fp 186448, fn 8, tp 21772, Accuracy 0.127, f1 score 0.189.
+- S11-C92: Moved tampering detection at optimal threshold, feature k2: tn 13738, fp 178138, fn 1144, tp 20636, Accuracy 0.160, f1 score 0.187.
+- S11-C93: Unified tampering detection at optimal threshold, feature b1: tn 164889, fp 27087, fn 54317, tp 11023, Accuracy 0.683, f1 score 0.213.
+- S11-C94: Unified tampering detection at optimal threshold, feature b2: tn 112537, fp 79439, fn 32832, tp 32508, Accuracy 0.563, f1 score 0.366.
+- S11-C95: Unified tampering detection at optimal threshold, feature b3: tn 154036, fp 37839, fn 49476, tp 15864, Accuracy 0.660, f1 score 0.266.
+- S11-C96: Unified tampering detection at optimal threshold, feature b4: tn 48146, fp 143830, fn 10263, tp 55077, Accuracy 0.401, f1 score 0.416.
+- S11-C97: Unified tampering detection at optimal threshold, feature e1: tn 2639, fp 189237, fn 12, tp 65328, Accuracy 0.264, f1 score 0.408.
+- S11-C98: Unified tampering detection at optimal threshold, feature e2: tn 150209, fp 41667, fn 46963, tp 18377, Accuracy 0.655, f1 score 0.293.
+- S11-C99: Unified tampering detection at optimal threshold, feature e3: tn 2639, fp 189237, fn 12, tp 65328, Accuracy 0.264, f1 score 0.408.
+- S11-C100: Unified tampering detection at optimal threshold, feature e4: tn 103090, fp 88786, fn 29524, tp 35816, Accuracy 0.540, f1 score 0.377.
+- S11-C101: Unified tampering detection at optimal threshold, feature k1: tn 191876, fp 0, fn 65340, tp 0, Accuracy 0.745, f1 score -.
+- S11-C102: Unified tampering detection at optimal threshold, feature k2: tn 6, fp 191870, fn 1, tp 65339, Accuracy 0.254, f1 score 0.405.
+- S11-R38: Defocussed tampering at the optimal threshold: e2 produces the lowest false positives and detects 45% of the defocussed tampering; background features produce a large number of false positives; excluding e4, edge features detect defocussed better than background features.
+- S11-R54: False positives generated while detecting defocussed tampering are much larger than while detecting covered tampering, because the deviation in the residual due to defocussed tampering is smaller compared to covered tampering (Table IV).
+- S11-R39: Moved tampering at the optimal threshold: b1 detects 13%; b3 detects 25% with twice as many false positives as b1; e4 detects 60% with 4.5 times more false positives than b1.
+- S11-R40: Unified tampering detection at the optimal threshold: b1, b3 and e2 are the better choices; b1 produces the least number of false positives while detecting 20% tampering, followed by b3 and e2.
+- S11-R55: Feature b3 is more robust to abrupt changes in videos; e2 appears to be the least robust feature but has the highest capability to capture deviations due to tampering.
+- S11-X15: Existing hand-crafted features and decision-making mechanisms may be insufficient for the variations that occur due to tampering; learned features and non-linear decision-making methods are needed for a robust and viable solution.

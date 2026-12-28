@@ -1,0 +1,91 @@
+# detector-yolo26-results
+
+YOLO26 ablations and COCO, DOTA, ImageNet tables. Locators: `sources/<ID>.md`.
+
+## Ablations
+- S13-C23: Cumulative ablation step "YOLO11s (Baseline)": AP (E2E) -, AP (Non-E2E) 47.0, Params (M) 9.4, FLOPs (G) 21.5, Latency (ms) 2.5
+- S13-C24: Cumulative ablation step "- DFL": AP (E2E) -, AP (Non-E2E) 46.4, Params (M) 9.1, FLOPs (G) 20.1, Latency (ms) 2.3
+- S13-C25: Cumulative ablation step "+ L1 Loss": AP (E2E) -, AP (Non-E2E) 46.6, Params (M) 9.1, FLOPs (G) 20.1, Latency (ms) 2.3
+- S13-C26: Cumulative ablation step "+ STAL": AP (E2E) -, AP (Non-E2E) 46.8, Params (M) 9.1, FLOPs (G) 20.1, Latency (ms) 2.3
+- S13-C27: Cumulative ablation step "+ Backbone/neck refinement": AP (E2E) -, AP (Non-E2E) 47.0, Params (M) 9.5, FLOPs (G) 20.7, Latency (ms) 2.5
+- S13-C28: Cumulative ablation step "+ E2E": AP (E2E) 46.4, AP (Non-E2E) 47.0, Params (M) 9.5, FLOPs (G) 20.7, Latency (ms) 2.5
+- S13-C29: Cumulative ablation step "+ Progressive Loss": AP (E2E) 46.7, AP (Non-E2E) 47.2, Params (M) 9.5, FLOPs (G) 20.7, Latency (ms) 2.5
+- S13-C30: Cumulative ablation step "+ MuSGD": AP (E2E) 47.1, AP (Non-E2E) 47.6, Params (M) 9.5, FLOPs (G) 20.7, Latency (ms) 2.5
+- S13-C31: Cumulative ablation step "+ Objects365 Pretrained": AP (E2E) 47.4, AP (Non-E2E) 48.0, Params (M) 9.5, FLOPs (G) 20.7, Latency (ms) 2.5
+- S13-C32: Cumulative ablation step "+ Hyperparameter Search": AP (E2E) 47.8, AP (Non-E2E) 48.6, Params (M) 9.5, FLOPs (G) 20.7, Latency (ms) 2.5
+- S13-C177: Even at 640 resolution, the finite support of DFL with `reg_max=16` already restricts regression quality for the largest targets.
+- S13-C33: YOLO26s on COCO, resolution 640, w/ DFL: AP 46.0, AP_S 27.3, AP_M 50.4, AP_L 62.8
+- S13-C34: YOLO26s on COCO, resolution 640, w/o DFL: AP 46.3, AP_S 27.9, AP_M 50.6, AP_L 63.8
+- S13-C35: YOLO26s on COCO, resolution 1280, w/ DFL: AP 49.8, AP_S 36.0, AP_M 55.7, AP_L 61.8
+- S13-C36: YOLO26s on COCO, resolution 1280, w/o DFL: AP 51.1, AP_S 35.9, AP_M 55.2, AP_L 64.0
+- S13-C37: YOLO26 trained from scratch on COCO: SGD 600 epochs, mAP 47.0; MuSGD 500 epochs, mAP 47.4 (16.7% fewer epochs)
+- S13-C38: Progressive Loss schedule ablation, YOLO11s, start (o2m, o2o) -> end (o2m, o2o): mAP (E2E): (0.5, 0.5) -> (0.5, 0.5): 46.4; (1.0, 0.0) -> (0.1, 0.9): 46.4; (1.0, 0.0) -> (0.2, 0.8): 46.4; (1.0, 0.0) -> (0.3, 0.7): 46.3; (0.8, 0.2) -> (0.1, 0.9): 46.7; (0.9, 0.1) -> (0.1, 0.9): 46.3
+- S13-C39: STAL s_ref ablation, YOLO11s on COCO, AP / AP_S / AP_M / AP_L: TAL baseline 46.6 / 29.0 / 51.4 / 63.9; s_ref 8: 46.6 / 27.7 / 51.6 / 63.8; s_ref 16: 46.8 / 29.6 / 51.6 / 63.8; s_ref 32: 46.5 / 28.3 / 51.3 / 63.7
+- S13-D13: Non-E2E mAP: metric of the one-to-many branch evaluated with NMS (`end2end=False`); E2E mAP: metric of the default one-to-one branch without NMS.
+- S13-C40: The one-to-one head trails the NMS-based variant by 0.6-0.8 AP across model scales.
+- S13-R25: Prefer the one-to-many head when the platform can execute NMS efficiently and the highest AP is the priority; prefer the default one-to-one path when deployment simplicity, tighter integration or NMS-free inference is more valuable.
+- S13-C41: YOLO26n detection on COCO: size 640 px, mAP val 50-95 40.9, mAP (E2E) val 50-95 40.1, CPU ONNX 38.9 ms, T4 TRT10 1.7 ms, Params 2.4 M, FLOPs 5.4 B
+- S13-C42: YOLO26s detection on COCO: size 640 px, mAP val 50-95 48.6, mAP (E2E) val 50-95 47.8, CPU ONNX 87.2 ms, T4 TRT10 2.5 ms, Params 9.5 M, FLOPs 20.7 B
+- S13-C43: YOLO26m detection on COCO: size 640 px, mAP val 50-95 53.1, mAP (E2E) val 50-95 52.5, CPU ONNX 220.0 ms, T4 TRT10 4.7 ms, Params 20.4 M, FLOPs 68.2 B
+- S13-C44: YOLO26l detection on COCO: size 640 px, mAP val 50-95 55.0, mAP (E2E) val 50-95 54.4, CPU ONNX 286.2 ms, T4 TRT10 6.2 ms, Params 24.8 M, FLOPs 86.4 B
+- S13-C45: YOLO26x detection on COCO: size 640 px, mAP val 50-95 57.5, mAP (E2E) val 50-95 56.9, CPU ONNX 525.8 ms, T4 TRT10 11.8 ms, Params 55.7 M, FLOPs 193.9 B
+- S13-C46: Table 7 speed values: CPU ONNX on Intel Xeon CPU @ 2.00 GHz and T4 TensorRT10.
+- S13-C47: Qualitative comparison predictions of Figure 5 use a confidence threshold of 0.25.
+- S13-C48: Instance segmentation ablation on COCO, mAP / AP^50: YOLO11s (baseline) 32.0 / 51.1; + multi-scale proto module 32.4 / 51.7; + auxiliary loss 32.7 / 52.0
+- S13-C49: BCE and Dice weights are equal in the auxiliary segmentation loss.
+- S13-R35: YOLO26 segmentation models adopt the Objects365-v1 pretrained weights and are fine-tuned on the COCO instance segmentation dataset.
+- S13-R26: Apart from task-specific optimization strategies, all other training and testing settings are kept consistent with those used for the detection models.
+- S13-C50: At the NMS operating point, YOLO26 improves box AP by +1.6 to +2.5 and mask AP by +2.4 to +3.7 over YOLO11 on COCO instance segmentation.
+- S13-C51: Best pose loss weights: w_OKS = 24, w_RLE = 1 (mAP 63.0, YOLO26s pose, COCO keypoints).
+- S13-C52: Pose loss weight ablation (w_OKS, w_RLE): mAP: (48, 0): 61.5; (48, 1): 60.8; (24, 1): 63.0; (24, 2): 62.5; (12, 1): 62.6; (0, 1): 61.9; (0, 2): 62.4
+- S13-C53: In the E2E setting, YOLO26 improves pose AP by +2.1 to +7.2 over YOLO11; the end-to-end and NMS-based variants differ by at most 0.2 AP.
+- S13-C54: DOTA-v1.0 contains 2,806 images and 188,282 instances across 15 categories; images are split into overlapping 1024x1024 crops for training.
+- S13-C55: Angle definition ablation, YOLO26s without angle loss, DOTA-v1.0 validation, mAP / AP^50: (0, 90 deg] 47.7 / 75.0; [-45 deg, 135 deg) 49.0 / 75.4
+- S13-C56: Best angle-loss hyperparameter: lambda = 3 (mAP 50.2, AP^50 76.0, YOLO26s, DOTA-v1.0 validation).
+- S13-C57: Angle-loss lambda ablation, mAP / AP^50: no angle loss 49.0 / 75.4; 1: 49.4 / 75.5; 2: 49.5 / 75.4; 3: 50.2 / 76.0; 4: 49.8 / 75.7; 5: 47.1 / 75.5
+- S13-C58: YOLO26 improves OBB mAP by +2.5 to +3.4 and AP_75 by +4.6 to +6.0 over YOLO11 on the DOTA-v1.0 test set.
+- S13-C59: YOLOE-26s-TP ablation on LVIS minival, AP_E2E / AP_non-E2E: v8s baseline - / 27.9; 11s baseline - / 27.5; 26s backbone 27.8 / 29.0; + decoupled seg. 28.5 / 29.5; + text encoder upgrade 28.8 / 29.7; + data engine 29.9 / 31.0
+- S13-C60: Text-prompted YOLOE-26 E2E head trails Non-E2E by at most 1.1 AP across scales; under visual prompting the gap is 1.0 to 2.6 AP.
+- S13-C178: Text prompting, YOLOE-26 Non-E2E branch, s/m/l models: AP gain +1.9-2.9 over YOLOE-v8 and +2.4-3.3 over YOLOE-11.
+- S13-C179: Visual prompting, YOLOE-26 Non-E2E branch, s/m/l models: AP gain +2.1-2.9 over YOLOE-v8 and +2.3-2.6 over YOLOE-11.
+- S13-C180: Zero-shot segmentation, YOLOE-26 s/m/l models, text and visual prompts: AP^m gain +1.3-3.0 over YOLOE-v8 and +1.8-2.9 over YOLOE-11.
+- S13-C181: Prompt-free evaluation, YOLOE-26 Non-E2E setting, s/m/l models: AP gain +0.8-1.7 over YOLOE-v8 and +0.9-2.0 over YOLOE-11.
+- S13-C61: Prompt-free YOLOE-26 E2E head stays within 0.7-1.2 AP of the Non-E2E models.
+
+## Classification
+- S13-X06: Future work includes broader evaluation beyond COCO-centric benchmarks, further exploration of learned or task-adaptive loss-schedule shapes beyond the linear alpha(t) used in the paper, and pretraining beyond Objects365-v1, including web-scale or grounding-style corpora.
+- S13-C62: ImageNet classification, scale n: YOLO11n-cls (SGD) Top-1 70.0; YOLO26n-cls (MuSGD) Top-1 71.4; both Params 1.6 M, FLOPs 3.3 B
+- S13-C63: ImageNet classification, scale s: YOLO11s-cls (SGD) Top-1 75.4; YOLO26s-cls (MuSGD) Top-1 76.0; both Params 5.5 M, FLOPs 12.1 B
+- S13-C64: ImageNet classification, scale m: YOLO11m-cls (SGD) Top-1 77.3; YOLO26m-cls (MuSGD) Top-1 78.1; both Params 10.4 M, FLOPs 39.3 B
+- S13-C65: ImageNet classification, scale l: YOLO11l-cls (SGD) Top-1 78.3; YOLO26l-cls (MuSGD) Top-1 79.0; both Params 12.9 M, FLOPs 49.4 B
+- S13-C66: ImageNet classification, scale x: YOLO11x-cls (SGD) Top-1 79.5; YOLO26x-cls (MuSGD) Top-1 79.9; both Params 28.4 M, FLOPs 110.4 B
+
+## COCO and DOTA tables
+- S13-C135: COCO val2017 baselines, Params (M) / GFLOPs / Latency (ms) / AP / AP_50 / AP_75 / AP_S / AP_M / AP_L: YOLOv9-S 7 / 27 / 3.5 / 46.8 / 61.8 / 48.6 / 25.7 / 49.9 / 61.0; YOLOv10-S 7 / 22 / 2.5 / 46.3 / 63.0 / 50.4 / 26.8 / 51.0 / 63.8; YOLOv12-S 9 / 21 / 2.6 / 48.0 / 65.0 / 51.8 / 29.8 / 53.2 / 65.6; YOLO11-S 9 / 22 / 2.5 / 47.0 / 63.9 / 50.7 / 29.0 / 51.7 / 64.4; D-FINE-S 10 / 25 / 3.5 / 48.5 / 65.6 / 52.6 / 29.1 / 52.2 / 65.4; DEIM-S 10 / 25 / 3.5 / 49.0 / 65.9 / 53.1 / 30.4 / 52.6 / 65.7
+- S13-C136: YOLO26s (NMS variant) on COCO val2017: Params (M) 10, GFLOPs 21, Latency (ms) 2.5, AP 48.6, AP_50 65.8, AP_75 52.8, AP_S 29.5, AP_M 53.2, AP_L 65.8
+- S13-C137: COCO val2017 baselines, Params (M) / GFLOPs / Latency (ms) / AP / AP_50 / AP_75 / AP_S / AP_M / AP_L: YOLOv9-M 20 / 77 / 6.4 / 51.4 / 67.2 / 54.6 / 32.0 / 55.7 / 66.4; YOLOv10-M 15 / 59 / 4.7 / 51.1 / 68.1 / 55.8 / 33.8 / 56.5 / 67.0; RT-DETRv2-S 20 / 60 / 4.6 / 48.1 / 65.1 / 57.4 / 36.1 / 57.9 / 70.8; YOLOv12-M 20 / 68 / 4.9 / 52.5 / 69.6 / 57.1 / 35.7 / 58.2 / 68.8; YOLO11-M 20 / 68 / 4.7 / 51.5 / 68.5 / 55.7 / 33.4 / 57.1 / 67.9; D-FINE-M 19 / 57 / 5.6 / 52.3 / 69.8 / 56.4 / 33.2 / 56.5 / 70.2; DEIM-M 19 / 57 / 5.6 / 52.7 / 70.0 / 57.3 / 35.3 / 56.7 / 69.5
+- S13-C138: YOLO26m (NMS variant) on COCO val2017: Params (M) 20, GFLOPs 68, Latency (ms) 4.7, AP 53.1, AP_50 70.7, AP_75 57.7, AP_S 36.7, AP_M 57.8, AP_L 68.9
+- S13-C139: COCO val2017 baselines, Params (M) / GFLOPs / Latency (ms) / AP / AP_50 / AP_75 / AP_S / AP_M / AP_L: YOLOv9-C 26 / 103 / 7.2 / 53.0 / 70.2 / 57.8 / 36.2 / 58.5 / 69.3; YOLOv10-L 24 / 120 / 7.3 / 53.2 / 70.1 / 58.1 / 35.8 / 58.5 / 69.4; YOLOv12-L 26 / 89 / 6.8 / 53.7 / 70.7 / 58.5 / 36.9 / 59.5 / 69.9; YOLO11-L 25 / 87 / 6.2 / 53.4 / 70.1 / 58.2 / 35.6 / 59.1 / 69.2; D-FINE-L 31 / 91 / 8.1 / 54.0 / 71.6 / 58.4 / 36.5 / 58.0 / 71.9; DEIM-L 31 / 91 / 8.1 / 54.7 / 72.4 / 59.4 / 36.9 / 59.6 / 71.8; RT-DETRv2-M 31 / 92 / 6.9 / 49.9 / 67.5 / 58.6 / 35.8 / 58.6 / 72.1
+- S13-C140: YOLO26l (NMS variant) on COCO val2017: Params (M) 25, GFLOPs 86, Latency (ms) 6.2, AP 55.0, AP_50 72.5, AP_75 60.0, AP_S 38.4, AP_M 59.5, AP_L 71.1
+- S13-C141: COCO val2017 baselines, Params (M) / GFLOPs / Latency (ms) / AP / AP_50 / AP_75 / AP_S / AP_M / AP_L: YOLOv9-E 58 / 193 / 16.8 / 55.6 / 72.8 / 60.6 / 40.2 / 61.0 / 71.4; YOLOv10-X 30 / 160 / 10.7 / 54.4 / 71.3 / 59.3 / 37.0 / 59.8 / 70.9; YOLOv12-X 59 / 199 / 11.8 / 55.2 / 72.0 / 60.2 / 39.6 / 60.7 / 70.9; YOLO11-X 57 / 195 / 11.3 / 54.7 / 71.6 / 59.5 / 37.7 / 59.7 / 70.2; D-FINE-X 62 / 202 / 12.9 / 55.8 / 73.7 / 60.2 / 37.3 / 60.5 / 73.4; DEIM-X 62 / 202 / 12.9 / 56.5 / 74.0 / 61.5 / 38.8 / 61.4 / 74.2; RT-DETRv2-X 76 / 259 / 13.9 / 54.3 / 72.8 / 58.8 / 35.8 / 58.8 / 72.1
+- S13-C142: YOLO26x (NMS variant) on COCO val2017: Params (M) 56, GFLOPs 194, Latency (ms) 11.8, AP 57.5, AP_50 75.0, AP_75 62.7, AP_S 41.8, AP_M 62.1, AP_L 73.3
+- S13-X08: Literature baselines in Table S8 are taken from the corresponding primary papers or release benchmarks.
+- S13-X13: Table S8 reports only the standard YOLO26 NMS variants.
+- S13-I27: Table S8 data sources for YOLO26: Params/GFLOPs/T4 TensorRT latency are taken from Table 7; the AP breakdowns come from the corresponding NMS validation runs.
+- S13-C143: Scale n on COCO, 640 px, mAP^box val 50-95 / mAP^mask val 50-95 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11n-seg 38.9 / 32.0 / 65.9 / 1.8 / 2.9 / 9.7; YOLO26n-seg (E2E) 39.6 / 33.9 / 53.5 / 2.1 / 2.7 / 9.1; YOLO26n-seg (Non-E2E) 40.6 / 34.4 / 52.7 / 2.0 / 2.7 / 9.1
+- S13-C144: Scale s on COCO, 640 px, mAP^box val 50-95 / mAP^mask val 50-95 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11s-seg 46.6 / 37.8 / 117.6 / 2.9 / 10.1 / 33.0; YOLO26s-seg (E2E) 47.3 / 40.0 / 118.4 / 3.3 / 10.4 / 34.2; YOLO26s-seg (Non-E2E) 48.2 / 40.5 / 102.4 / 3.2 / 10.4 / 34.2
+- S13-C145: Scale m on COCO, 640 px, mAP^box val 50-95 / mAP^mask val 50-95 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11m-seg 51.5 / 41.5 / 281.6 / 6.3 / 22.4 / 113.2; YOLO26m-seg (E2E) 52.5 / 44.1 / 328.2 / 6.7 / 23.6 / 121.5; YOLO26m-seg (Non-E2E) 53.1 / 44.4 / 337.7 / 6.9 / 23.6 / 121.5
+- S13-C146: Scale l on COCO, 640 px, mAP^box val 50-95 / mAP^mask val 50-95 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11l-seg 53.4 / 42.9 / 344.2 / 7.8 / 27.6 / 132.2; YOLO26l-seg (E2E) 54.4 / 45.5 / 387.0 / 8.0 / 28.0 / 139.8; YOLO26l-seg (Non-E2E) 55.2 / 46.0 / 395.8 / 8.2 / 28.0 / 139.8
+- S13-C147: Scale x on COCO, 640 px, mAP^box val 50-95 / mAP^mask val 50-95 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11x-seg 54.7 / 43.8 / 664.5 / 15.8 / 62.1 / 296.4; YOLO26x-seg (E2E) 56.5 / 47.0 / 787.0 / 16.4 / 62.8 / 313.5; YOLO26x-seg (Non-E2E) 57.2 / 47.5 / 795.9 / 16.8 / 62.8 / 313.5
+- S13-C148: Scale n on COCO, 640 px, mAP val 50-95 / AP val 50 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11n-pose 50.0 / 81.0 / 52.4 / 1.7 / 2.9 / 7.4; YOLO26n-pose (E2E) 57.2 / 83.3 / 40.3 / 1.8 / 2.9 / 7.5; YOLO26n-pose (Non-E2E) 57.0 / 83.1 / 40.8 / 1.8 / 2.9 / 7.5
+- S13-C149: Scale s on COCO, 640 px, mAP val 50-95 / AP val 50 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11s-pose 58.9 / 86.3 / 90.5 / 2.6 / 9.9 / 23.1; YOLO26s-pose (E2E) 63.0 / 86.6 / 85.3 / 2.7 / 10.4 / 23.9; YOLO26s-pose (Non-E2E) 62.9 / 86.6 / 88.6 / 2.8 / 10.4 / 23.9
+- S13-C150: Scale m on COCO, 640 px, mAP val 50-95 / AP val 50 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11m-pose 64.9 / 89.4 / 187.3 / 4.9 / 20.9 / 71.4; YOLO26m-pose (E2E) 68.8 / 89.9 / 218.0 / 5.0 / 21.5 / 73.1; YOLO26m-pose (Non-E2E) 68.8 / 89.6 / 228.9 / 5.1 / 21.5 / 73.1
+- S13-C151: Scale l on COCO, 640 px, mAP val 50-95 / AP val 50 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11l-pose 66.1 / 89.9 / 247.7 / 6.4 / 26.1 / 90.3; YOLO26l-pose (E2E) 70.4 / 90.5 / 275.4 / 6.5 / 25.9 / 91.3; YOLO26l-pose (Non-E2E) 70.3 / 90.6 / 268.9 / 6.5 / 25.9 / 91.3
+- S13-C152: Scale x on COCO, 640 px, mAP val 50-95 / AP val 50 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11x-pose 69.5 / 91.1 / 488.0 / 12.1 / 58.8 / 202.8; YOLO26x-pose (E2E) 71.6 / 91.6 / 565.4 / 12.2 / 57.6 / 201.7; YOLO26x-pose (Non-E2E) 71.7 / 91.0 / 574.4 / 12.4 / 57.6 / 201.7
+- S13-X09: CPU ONNX and T4 TensorRT latency values in Tables S9 and S10 exclude NMS time.
+- S13-C153: Scale n on DOTA-v1.0 test, 1024 px, mAP val 50-95 / AP val 50 / AP val 75 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11n-obb 49.7 / 78.4 / 52.1 / 117.6 / 4.4 / 2.7 / 16.8; YOLO26n-obb 52.4 / 78.9 / 56.8 / 97.7 / 2.8 / 2.5 / 14.0
+- S13-C154: Scale s on DOTA-v1.0 test, 1024 px, mAP val 50-95 / AP val 50 / AP val 75 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11s-obb 51.4 / 79.5 / 54.4 / 219.4 / 5.1 / 9.7 / 57.1; YOLO26s-obb 54.8 / 80.9 / 60.4 / 218.0 / 4.9 / 9.8 / 55.1
+- S13-C155: Scale m on DOTA-v1.0 test, 1024 px, mAP val 50-95 / AP val 50 / AP val 75 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11m-obb 52.8 / 80.9 / 56.1 / 562.8 / 10.1 / 20.9 / 182.8; YOLO26m-obb 55.3 / 81.0 / 60.7 / 579.2 / 10.2 / 21.2 / 183.3
+- S13-C156: Scale l on DOTA-v1.0 test, 1024 px, mAP val 50-95 / AP val 50 / AP val 75 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11l-obb 52.9 / 81.0 / 56.6 / 712.5 / 13.5 / 26.1 / 231.2; YOLO26l-obb 56.2 / 81.6 / 62.2 / 735.6 / 13.0 / 25.6 / 230.0
+- S13-C157: Scale x on DOTA-v1.0 test, 1024 px, mAP val 50-95 / AP val 50 / AP val 75 / CPU ONNX (ms) / T4 TRT10 (ms) / Params (M) / FLOPs (B): YOLO11x-obb 54.1 / 81.3 / 57.8 / 1408.6 / 28.6 / 58.8 / 519.1; YOLO26x-obb 56.7 / 81.7 / 62.6 / 1485.7 / 30.5 / 57.6 / 516.5
+- S13-X10: YOLO26 OBB models in Table S11 are evaluated using the one-to-one branch without NMS.

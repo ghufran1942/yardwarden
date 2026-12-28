@@ -1,0 +1,106 @@
+# video-activity-dataset
+
+MEVA data set: activities, cameras, annotation process, ActEV metrics. Locators: `sources/<ID>.md`.
+
+## Data set
+- S6-D01: MEVA = Multiview Extended Video with Activities dataset: a very-large-scale dataset for human activity recognition, made of untrimmed, continuous video scripted to include diverse, simultaneous activities, along with spontaneous background activity.
+- S6-C01: Dataset size: over 9300 hours of untrimmed, continuous video; 144 hours annotated for 37 activity types, marking bounding boxes of actors and props.
+- S6-C02: Collection: approximately 100 actors over a three-week period at an access-controlled venue; video from 38 RGB and thermal IR cameras, 42 hours of UAV footage, and GPS locations for the actors.
+- S6-C03: Annotation split: 122 hours of annotation are sequestered in support of the NIST Activity in Extended Video (ActEV) challenge; the other 22 hours of annotation and the corresponding video are available on the website.
+- S6-C04: Additional released data: 306 hours of ground camera data, 4.6 hours of UAV data, and 9.6 hours of GPS logs.
+- S6-I01: Derived data includes camera models geo-registering the outdoor cameras and a dense 3D point cloud model of the outdoor scene.
+- S6-X01: The data was collected with IRB (Institutional Review Board) oversight and approval and is released under a CC-BY-4.0 (Creative Commons Attribution 4.0) license.
+- S6-C05: In 2019, an estimated 180 million security cameras were shipped worldwide, and the attention span of a human camera operator is estimated at only 20 minutes.
+- S6-R01: Rigorous research and evaluation of activity detection in public safety and security video data requires a dataset with realistic spatial and temporal scope, yet containing sufficient instances of relevant activities.
+- S6-C06: Recording equipment: 38 ground-level cameras and two UAVs; actors were provided with GPS loggers.
+- S6-C07: Final dataset as stated in sec.1: over 9300 hours of ground-camera video, 42 hours of UAV video, and over three million GPS trackpoints.
+- S6-C08: Released via the MEVA website as stated in sec.1: 328 hours of ground-camera data, 4.6 hours of UAV data, and 22 hours of annotations.
+- S6-C09: Figure 1 shows 12 of the 29 released RGB and thermal IR cameras and approximately 90 GPS locations.
+- S6-D02: "Focused" activity recognition datasets typically contain single, short activities; security-style video is typically long-duration and ranges from long stretches of low or no activity to busy periods with high counts of overlapping activities.
+- S6-I02: The 37 activity type names: person_abandons_package, person_carries_heavy_object, person_closes_facility_door, person_closes_trunk, person_closes_vehicle_door, person_embraces_person, person_enters_scene_through_structure, person_enters_vehicle, person_exits_scene_through_structure, person_exits_vehicle, hand_interacts_with_person, person_interacts_with_laptop, person_loads_vehicle, person_transfers_object, person_opens_facility_door, person_opens_trunk, person_opens_vehicle_door, person_talks_to_person, person_picks_up_object, person_purchases, person_reads_document, person_rides_bicycle, person_puts_down_object, person_sits_down, person_stands_up, person_talks_on_phone, person_texts_on_phone, person_steals_object, person_unloads_vehicle, vehicle_drops_off_person, vehicle_picks_up_person, vehicle_reverses, vehicle_starts, vehicle_stops, vehicle_turns_left, vehicle_turns_right, vehicle_makes_u_turn.
+- S6-D03: Threat-based activities (marked with an asterisk in Fig.2): person_abandons_package, person_steals_object.
+- S6-C10: Number of activity types: VIRAT 23; UCF-101 Untrimmed 101; Duke MTMC -; UCF-Crimes 13; MEVA 37.
+- S6-C11: Range of samples per type: VIRAT 10-1500; UCF-101 Untrimmed 90-170; Duke MTMC -; UCF-Crimes 50-150; MEVA 5-750 (1200); the MEVA range is only for released data, and the average number of samples in parenthesis includes both released and sequestered annotations.
+- S6-C12: Incidental objects and activities: VIRAT yes; UCF-101 Untrimmed no; Duke MTMC yes; UCF-Crimes yes; MEVA yes.
+- S6-C13: Natural background behavior: VIRAT yes; UCF-101 Untrimmed no; Duke MTMC yes; UCF-Crimes yes; MEVA yes.
+- S6-C14: Tight bounding boxes: VIRAT yes; UCF-101 Untrimmed no; Duke MTMC no; UCF-Crimes no; MEVA yes.
+- S6-C15: Max resolution (pixels): VIRAT 1920x1080; UCF-101 Untrimmed 320x240; Duke MTMC 1920x1080; UCF-Crimes 320x240; MEVA 1920x1080.
+- S6-C16: Sensor modalities (count): VIRAT 1; UCF-101 Untrimmed 1; Duke MTMC 1; UCF-Crimes 2; MEVA 5.
+- S6-C17: Security: VIRAT yes; UCF-101 Untrimmed no; Duke MTMC yes; UCF-Crimes yes; MEVA yes.
+- S6-C18: Number of FOV (fields of view): VIRAT 17; UCF-101 Untrimmed unique-per-clip; Duke MTMC 8; UCF-Crimes unique-per-clip; MEVA 28.
+- S6-C19: Overlapping FOV: VIRAT no; UCF-101 Untrimmed no; Duke MTMC yes; UCF-Crimes no; MEVA yes.
+- S6-C20: Indoor & outdoor: VIRAT no; UCF-101 Untrimmed yes; Duke MTMC no; UCF-Crimes yes; MEVA yes.
+- S6-X02: Availability: VIRAT direct; UCF-101 Untrimmed reference; Duke MTMC retracted; UCF-Crimes direct; MEVA direct.
+- S6-C21: Clip length: VIRAT 2-3 minutes; UCF-101 Untrimmed 1-71 seconds; Duke MTMC -; UCF-Crimes 4 minutes; MEVA 5 minutes.
+- S6-C22: Dataset duration (hours): VIRAT 29; UCF-101 Untrimmed 26.6; Duke MTMC 10; UCF-Crimes 128; MEVA 9300 / 144 (9300 hours collected, 144 hours annotated).
+- S6-D04: The 5 sensor modalities in MEVA are static EO, UAV EO, Thermal IR, Handheld or Body-Worn Cameras (BWC), and GPS.
+- S6-C23: There are 28 unique FOV, with additional FOVs offered by drone, handheld and BWC footage.
+- S6-I03: Site map of released cameras: indoor cameras are blue circles and outdoor cameras are triangles (red = co-located EO/IR; blue = fixed-focal-length; green = PTZ in stationary mode; purple = PTZ in patrol mode); pink fields of view are outdoors and yellow are indoors.
+- S6-R24: The MEVA dataset was designed to capture human activities, both spontaneous and scripted, in an environment as close as possible to that encountered by deployed CCTV systems in the real world.
+- S6-R02: The ground-camera plan includes a variety of camera types, indoor and outdoor viewpoints, and overlapping and singular fields of view.
+- S6-R03: A critical requirement for the MEVA dataset is broad releasability to the research community.
+- S6-X04: Possible restrictions on releasability include prevention of commercial use, which discourages commercial companies from using the dataset for research or collaborating on teams which do use the dataset.
+- S6-X05: Another restriction on releasability is when data containing human activity is collected without oversight of an Institutional Review Board (IRB) or collected outside of its initially IRB-approved conditions.
+- S6-X03: Lack of proper IRB oversight or participant consent can render data containing human activity unusable.
+- S6-R04: Participants received the informed consent document in advance, reviewed it in a consent briefing that included the sample CC-BY 4.0 license, and signed the consent forms before data collection began.
+- S6-R05: Collection occurred at an access-controlled facility to minimize non-participating individuals entering the fields of view of the cameras and appearing in the data.
+- S6-C24: Seven overarching scenarios of interest to the public safety community were collected over three weeks on different days and at different times of day, with two sub-collects in March and May (snow to extreme heat).
+- S6-R25: Activities were scripted in overlapping and singular fields of view, indoor and outdoor cameras, and various camera types (e.g., stationary EO and IR, roaming EO).
+- S6-R06: Activities were scripted to be performed by the same individual in different, singular cameras with the goal of associating the same individual across different cameras.
+- S6-D05: Derived complex activity: when a central activity is detected involving a subject, detect other individuals that meet with the original subject of interest.
+- S6-R07: Scenarios included confusers for the scripted activity types to add value for performer evaluation.
+- S6-D06: Takes: multiple iterations of the same scenario, designed to produce visibly distinct but comparable results by varying the scripting parameters, actor density and traffic flow.
+- S6-C25: Each squad lead managed a group of 5-8 individuals.
+- S6-C26: Most scenarios varied in time from 15 minutes to 1 hour, with minimal reset time (5 to 10 minutes) between takes.
+- S6-R08: Rare and threat-based activities needed to be specifically scripted to ensure that minimum counts were achieved and that the activities could later be located for annotation.
+- S6-R26: Scene-level behaviors also needed to be scripted to ensure realism: train and bus arrival schedules were designed to reflect public transit schedules scaled for the population depicted by the actors, and vehicle traffic was scripted to have ebbs and flows associated with similar patterns to real-world versions of the scripted scenarios.
+- S6-R09: Periods of completely unscripted data were collected, with threat-based and rare activities interjected to capture undirected response by casual observers.
+- S6-C27: Collection site: Muscatatuck Urban Training Center (MUTC), over a total of three weeks, with a team of over 100 actors and 10 researchers.
+- S6-C28: Camera infrastructure: commercial-off-the-shelf EO cameras; thermal IR cameras as part of several EO-IR pairs; two DJI Inspire 1 v2 drones; and video and still images from handheld cameras used by the actors.
+- S6-I04: Enrollment photos were taken daily of all actors, with and without outerwear, from the front and back; photos included actor numbers, which correspond to the actor's unique GPS logger number for reidentification purposes.
+
+## Collection details and annotation
+- S6-R10: The enrollment photos, paired with the GPS logs, enable reidentification of individual actors across fields of view in a single scenario.
+- S6-C29: Height of the same actor (actor 544) in four fields of view during one scenario: (a) 301 pixels, (b) 118 pixels, (c) 176 pixels, (d) 89 pixels.
+- S6-C30: One day of short-scenario collection (takes of less than 1 hour) would contain between 4 and 8 takes; longer scenarios of approximately 8 hours were repeated across multiple sequential days.
+- S6-C31: Final dataset as stated in sec.3.3: 9,303 hours of ground-camera video (both EO and thermal IR), 42 hours of UAV footage, 46 hours from hand-held and body-worn cameras, and over 2.7 million GPS trackpoints from 108 unique loggers.
+- S6-R11: Annotating for testing and evaluation must prioritize the quality of ground truth annotations, as any evaluation will only be as reliable as the ground truth derived from the annotations.
+- S6-R12: Ground truth annotations must minimize missed and incorrect activities to reduce the potential for penalizing correct detections, strictly adhere to activity definitions, and address corner cases to reduce ambiguity in scoring.
+- S6-R13: Annotation process: (1) an annotation step to identify the temporal bounds for activities and objects involved, (2) an audit step by experts to ensure completeness and accuracy of the activity annotations, (3) a crowdsourced method for bounding box track creation for objects, and (4) a custom interface for rapid remediation of corner cases by experts, with automated checks for common human errors between each of these steps.
+- S6-I05: The initial activity identification step detects all MEVA activities in a 5 minute video clip, specifying the start and end times for each activity, and identifying the initial and final location for each actor or object involved.
+- S6-R14: The subsequent audit step catches any missed or incorrectly labeled activity instances, and confirms strict adherence to MEVA definitions.
+- S6-R15: Events are always annotated on pixel evidence and not human interpretation.
+- S6-R16: Annotation guidelines for each activity include the definition of the start and end times, the actors and objects involved, and extensive discussion of corner cases.
+- S6-R17: Serial annotation (annotating in series with a quality assurance step) was selected over parallel annotation by multiple annotators with combined results.
+- S6-R27: When using a diverse team of annotators, it was essential to have a clear set of guidelines and iterative definition modifications to include corner cases to ensure annotator agreement across the team.
+- S6-R28: A final quality audit from an internal team of MEVA annotators was used to guarantee no missed or incorrect instances.
+- S6-C32: A 3-fold increase in audit efficiency was observed over a two month period with a clear set of guidelines, project-specific training, iterative feedback and a project-dedicated team of annotators.
+- S6-C33: Half an hour of activities overlaid on a background image: 112 activities, 17 types, ranging from 1 to 14 instances.
+- S6-R18: Objects are tracked with bounding boxes for the duration of their involvement in the activity.
+- S6-R19: Videos were broken up into segments that corresponded to a single activity annotation, and an AMT (Amazon Mechanical Turk) task was created for each activity, displaying a set of start and end boxes with linearly interpolated boxes on intervening frames for all objects involved.
+- S6-R20: Bounding boxes are as tight as possible around the object; for a person, all the visible limbs should be in the bounding box while minimizing "buffer" pixels.
+- S6-R29: The two required bounding box characteristics (as tight as possible around the object; all visible limbs of a person in the box with minimal "buffer" pixels) were enforced by using other AMT annotators to assess the quality of the resulting tracks.
+- S6-R21: Quality review: several AMT workers evaluate the boxes against the guidelines; if agreement is achieved the results are acceptable and complete, otherwise a new AMT refinement task is created, repeating until acceptable annotations are produced or a threshold number of iterations is performed.
+- S6-R22: If the threshold number of iterations is performed, the clips are vetted and edited manually as needed by a MEVA auditor.
+- S6-C34: The percentage of activities requiring expert intervention was less than 5%.
+- S6-R23: To eliminate most systematic low quality jobs, annotations were sampled and workers were allowed to continue based on quality.
+- S6-C35: Bounding box size: mean area of 13559±23799 (no unit stated in the source).
+- S6-I06: Annotations span 5 track types: person, vehicle, other, bag, and bicycle.
+- S6-C36: Track type distribution: person 90.71%, vehicle 4.5%, other 4.51%, bag 0.15%, bicycle 0.05%.
+- S6-C37: Annotation false negative rate, from comparison with high-confidence performer false alarms from the ActEV evaluation, is less than 0.6%.
+- S6-F01: false negative rate = confirmed missed instances to total activity count in reviewed clips.
+
+## Evaluation and links
+- S6-I07: Supplemental data: camera models which register into a common geo-referenced coordinate system, and a 3D model of the outdoor component of the collection site provided as a PLY file.
+- S6-D07: ActEV: the NIST Activities in Extended Video challenge, which uses the MEVA dataset for its ongoing Sequestered Data Leaderboard (SDL).
+- S6-D08: Activity Detection (AD): the ActEV task with no spatial localization in the video; the current leaderboard is for AD.
+- S6-D09: Activity and Object Detection (AOD): the ActEV task where the activity and participating objects are spatially localized within a frame but not necessarily correlated across frames.
+- S6-D10: Activity / Object Detection and Tracking (AODT): the ActEV task which extends AOD to establish real-world activity and object identity across frames.
+- S6-F02: pMiss (Probability of Miss) = the proportion of activities which were not detected for at least one second.
+- S6-F03: TFA (Time-based False Alarm) = the proportion of time the system detected an activity when there was none.
+- S6-I08: The leaderboard plots activity averaged det curves, top submission per team: x axis "Time-based False Alarm" from 0.01 to 1.0, y axis "Prob. of Miss Detection" from 0.05 to 0.999; better performance is lower and to the left.
+- S6-C38: The NIST ActEV leaderboard as of 9 Nov 2020, computed on MEVA data, shows nine teams plus a baseline implementation based on RC3D.
+- S6-I09: Submissions (ID): UCF-UCF-P (17152); UMD-UMD+UCF (18450); INF-speed1x (16309); VUS-VUS-V1 (16259); IBM-MIT-Purdue-Purdue (18073); Team_Vision-STARK (16060); vireoJD-MM-vireo3 (17093); BUPT-MCPRL-bupt-mcprl (17732); CIS_JHU-jhu_stmpgnn (17471); DIVA TE Baseline-RC3D (18234); NIST-TEST-NIST Test (18753).
+- S6-C39: Approximate values read from the plot (not printed in the source): UCF-UCF-P pMiss about 0.62 at TFA 0.01, about 0.52 at TFA 0.02, about 0.32 at TFA 0.1; DIVA TE Baseline-RC3D pMiss about 0.98 at TFA 0.01.
+- S6-I10: The MEVA dataset is available at http://mevadata.org.
+- S6-I11: R-C3D baseline for ActEV: https://gitlab.kitware.com/kwiver/R-C3D; ActEV: https://actev.nist.gov.

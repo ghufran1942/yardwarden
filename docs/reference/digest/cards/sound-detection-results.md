@@ -1,0 +1,119 @@
+# sound-detection-results
+
+PANNs accuracy, ablation, cost and transfer tables. Locators: `sources/<ID>.md`.
+
+## AudioSet results and ablations
+- S5-C21: Random guess: mAP 0.005; AUC 0.500; d-prime 0.000.
+- S5-C22: Google CNN [1]: mAP 0.314; AUC 0.959; d-prime 2.452.
+- S5-C23: Single-level attention [16]: mAP 0.337; AUC 0.968; d-prime 2.612.
+- S5-C24: Multi-level attention [17]: mAP 0.360; AUC 0.970; d-prime 2.660.
+- S5-C25: Large feature-level attention [20]: mAP 0.369; AUC 0.969; d-prime 2.640.
+- S5-C26: TAL Net [19]: mAP 0.362; AUC 0.965; d-prime 2.554.
+- S5-C27: DeepRes [48]: mAP 0.392; AUC 0.971; d-prime 2.682.
+- S5-C28: Proposed CNN14: mAP 0.431; AUC 0.973; d-prime 2.732.
+- S5-R41: CNN14 is used as a backbone to build Wavegram-Logmel-CNN, for fair comparison with the CNN14 system.
+- S5-C29: Class-wise AP with CNN14: "Music" and "Speech" over 0.80; "Inside, small" 0.19 (70,159 training clips); "Hoot" 0.86 (106 training clips).
+- S5-C30: Class-wise AP in Fig. 12: "bagpipes" 0.90; "mouse" less than 0.2.
+- S5-R24: APs are usually not correlated with the number of training clips, and audio tagging performance is not always correlated with label qualities.
+- S5-D17: Label quality: a value between 0 and 1, measured by the percentage of correctly labelled audio clips verified by an expert; "−" in Fig. 12 marks sound classes whose label quality is not available.
+- S5-C31: CNN14, no-bal,no-mixup (20k): mAP 0.224; AUC 0.894; d-prime 1.763.
+- S5-C32: CNN14, bal,no-mixup (20k): mAP 0.221; AUC 0.879; d-prime 1.652.
+- S5-C33: CNN14, bal,mixup (20k): mAP 0.278; AUC 0.905; d-prime 1.850.
+- S5-C34: CNN14, no-bal,no-mixup (1.9m): mAP 0.375; AUC 0.971; d-prime 2.690.
+- S5-C35: CNN14, bal,no-mixup (1.9m): mAP 0.416; AUC 0.968; d-prime 2.613.
+- S5-C36: CNN14, bal,mixup (1.9m): mAP 0.431; AUC 0.973; d-prime 2.732.
+- S5-C37: CNN14, bal,mixup-wav (1.9m) (mixup on the time-domain waveform): mAP 0.425; AUC 0.973; d-prime 2.720.
+- S5-C38: Hop size 1000 (time resolution 31.25 ms): mAP 0.400; AUC 0.969; d-prime 2.645.
+- S5-C39: Hop size 640 (time resolution 20.00 ms): mAP 0.417; AUC 0.972; d-prime 2.711.
+- S5-C40: Hop size 500 (time resolution 15.63 ms): mAP 0.417; AUC 0.971; d-prime 2.682.
+- S5-C41: Hop size 320 (time resolution 10.00 ms): mAP 0.431; AUC 0.973; d-prime 2.732.
+- S5-C42: Embedding dimension 32 (CNN14): mAP 0.364; AUC 0.958; d-prime 2.437.
+- S5-C43: Embedding dimension 128 (CNN14): mAP 0.412; AUC 0.969; d-prime 2.634.
+- S5-C44: Embedding dimension 512 (CNN14): mAP 0.420; AUC 0.971; d-prime 2.689.
+- S5-C45: Embedding dimension 2048 (CNN14): mAP 0.431; AUC 0.973; d-prime 2.732.
+- S5-C46: Training data 50% of full (CNN14): mAP 0.406; AUC 0.964; d-prime 2.543.
+- S5-C47: Training data 80% of full (CNN14): mAP 0.426; AUC 0.971; d-prime 2.677.
+- S5-C48: Training data 100% of full (CNN14): mAP 0.431; AUC 0.973; d-prime 2.732.
+- S5-C49: Sample rate 8 kHz (CNN14): mAP 0.406; AUC 0.970; d-prime 2.654.
+- S5-C50: Sample rate 16 kHz (CNN14): mAP 0.427; AUC 0.973; d-prime 2.719.
+- S5-C51: Sample rate 32 kHz (CNN14): mAP 0.431; AUC 0.973; d-prime 2.732.
+- S5-C52: 32 mel bins (CNN14): mAP 0.413; AUC 0.971; d-prime 2.691.
+- S5-C53: 64 mel bins (CNN14): mAP 0.431; AUC 0.973; d-prime 2.732.
+- S5-C54: 128 mel bins (CNN14): mAP 0.442; AUC 0.973; d-prime 2.735.
+- S5-R25: With data balancing, a system converges faster within limited training iterations than without data balancing.
+- S5-R26: Mixup is more effective when used with the log mel spectrogram than with the time-domain waveform.
+- S5-D18: Hop size: the number of samples between adjacent frames; a small hop size leads to high resolution in the time domain.
+- S5-R27: The mAP score increases as hop sizes decrease.
+- S5-D19: Embedding features: fixed-length vectors that summarize audio clips.
+- S5-C55: By default, CNN14 has an embedding feature dimension of 2048.
+- S5-R42: mAP performance increases as embedding dimension increases (CNN14, embedding dimensions of 32, 128, 512 and 2048).
+- S5-C104: CNN14 with partial training data: mAP decreases from 0.431 to 0.426 (a 1.2% drop) when trained with 80% of full data, and to 0.406 (a 5.8% drop) when trained with 50% of full data.
+- S5-R28: Information in the 4 kHz - 8 kHz range is useful for audio tagging (8 kHz sample rate gives mAP 5.8% lower than 32 kHz; 16 kHz is within 1.0%).
+- S5-R29: More mel bins give better performance, although the computation complexity increases linearly with the number of mel bins; 64 mel bins are adopted throughout the paper as a trade-off between computational complexity and system performance.
+- S5-R30: On AudioSet, deeper CNN architectures achieve better performance than shallower ones, at least up to the 14 layers investigated; on smaller datasets, shallower CNNs such as 9-layer CNN performed better than deeper CNNs.
+
+## Architectures and cost
+- S5-C56: CNN6: mAP 0.343; AUC 0.965; d-prime 2.568.
+- S5-C57: CNN10: mAP 0.380; AUC 0.971; d-prime 2.678.
+- S5-C58: CNN14: mAP 0.431; AUC 0.973; d-prime 2.732.
+- S5-C59: ResNet22: mAP 0.430; AUC 0.973; d-prime 0.270.
+- S5-C60: ResNet38: mAP 0.434; AUC 0.974; d-prime 2.737.
+- S5-C61: ResNet54: mAP 0.429; AUC 0.971; d-prime 2.675.
+- S5-C62: MobileNetV1: mAP 0.389; AUC 0.970; d-prime 2.653.
+- S5-C63: MobileNetV2: mAP 0.383; AUC 0.968; d-prime 2.624.
+- S5-C64: DaiNet [31]: mAP 0.295; AUC 0.958; d-prime 2.437.
+- S5-C65: LeeNet11 [42]: mAP 0.266; AUC 0.953; d-prime 2.371.
+- S5-C66: LeeNet24: mAP 0.336; AUC 0.963; d-prime 2.525.
+- S5-C67: Res1dNet31: mAP 0.365; AUC 0.958; d-prime 2.444.
+- S5-C68: Res1dNet51: mAP 0.355; AUC 0.948; d-prime 2.295.
+- S5-C69: Wavegram-CNN: mAP 0.389; AUC 0.968; d-prime 2.612.
+- S5-C70: Wavegram-Logmel-CNN: mAP 0.439; AUC 0.973; d-prime 2.720.
+- S5-D20: Multi-adds: the number of multiplication and addition operations; Table XII gives the number of multi-adds to infer a 10-second audio clip.
+- S5-C71: CNN6: multi-adds 21.986 ×10^9; parameters 4,837,455.
+- S5-C72: CNN10: multi-adds 28.166 ×10^9; parameters 5,219,279.
+- S5-C73: CNN14: multi-adds 42.220 ×10^9; parameters 80,753,615.
+- S5-C74: ResNet22: multi-adds 30.081 ×10^9; parameters 63,675,087.
+- S5-C75: ResNet38: multi-adds 48.962 ×10^9; parameters 73,783,247.
+- S5-C76: ResNet54: multi-adds 54.563 ×10^9; parameters 104,318,159.
+- S5-C77: MobileNetV1: multi-adds 3.614 ×10^9; parameters 4,796,303.
+- S5-C78: MobileNetV2: multi-adds 2.810 ×10^9; parameters 4,075,343.
+- S5-C79: DaiNet: multi-adds 30.395 ×10^9; parameters 4,385,807.
+- S5-C80: LeeNet11: multi-adds 4.741 ×10^9; parameters 748,367.
+- S5-C81: LeeNet24: multi-adds 26.369 ×10^9; parameters 10,003,791.
+- S5-C82: Res1dNet31: multi-adds 32.688 ×10^9; parameters 80,464,463.
+- S5-C83: Res1dNet51: multi-adds 61.833 ×10^9; parameters 106,538,063.
+- S5-C84: Wavegram-CNN: multi-adds 44.234 ×10^9; parameters 80,991,759.
+- S5-C85: Wavegram-Logmel-CNN: multi-adds 53.510 ×10^9; parameters 81,065,487.
+- S5-C86: MobileNetV1 relative to CNN14: mAP 9.7% lower; multi-adds 8.6%; parameters 5.9%.
+- S5-C87: MobileNetV2 relative to CNN14: mAP 11.1% lower; multi-adds 6.7%; parameters 5.0%.
+- S5-I15: Fig.5 axes as printed: x-axis "Multi-adds (million)", 0 to 70; y-axis "mAP", 0.20 to 0.50.
+- S5-I16: Fig.5 point labels as printed: "Cnn6", "Cnn10", "Cnn14", "ResNet22", "ResNet38", "ResNet54", "MobileNetV1", "MobileNetV2", "DaiNet", "LeeNet", "LeeNet18", "Res1dNet30", "Res1dNet44", "Wavegram-CNN", "Wavegram-Logmel-CNN".
+- S5-C105: Multi-adds, as stated in the text: "The number of multi-adds for the ResNets22 and ResNet38 systems are slightly less than for the CNN14 system."
+- S5-C106: Multi-adds, as stated in the text: "The ResNet54 system contains the most multi-adds at 54.6 × 10^9."
+- S5-R31: MobileNetV1 and MobileNetV2 are the most computationally efficient systems; Wavegram-Logmel-CNN achieves the best mAP.
+
+## Transfer tasks
+- S5-D21: Freeze_L1 ("Freeze + 1 layers") and Freeze_L3 ("Freeze + 3 layers"): a PANN as the feature extractor with a classifier of one and three fully-connected layers, respectively, on the embedding features.
+- S5-R33: The CNN14 system is adopted for transfer learning.
+- S5-C88: ESC-50 dataset: 50 sound events; 2,000 5-second audio clips; 40 clips per class; 5-fold cross validation.
+- S5-C89: ESC-50 accuracy: STOA [49] 0.865; Scratch 0.833; fine-tune 0.947; Freeze_L1 0.908; Freeze_L3 0.918.
+- S5-C90: ESC-50, as stated in the text: "The Freeze_L1 and Freeze_L3 systems achieve accuracies of 0.918 and 0.908, respectively."
+- S5-R34: On ESC-50, a PANN as a feature extractor achieves the best performance when fewer than 10 clips per sound class are available for training; with more training clips, the fine-tuned systems achieve better performance.
+- S5-C91: DCASE 2019 Task 1 dataset (Subtask A): over 40 hours of stereo recordings from 12 European cities; two channels; sampling rate of 48 kHz; 9185 training and 4185 validation audio clips.
+- S5-R35: Stereo recordings are converted to monophonic by averaging the stereo channels.
+- S5-C92: DCASE 2019 Task 1 accuracy: STOA [51] 0.851; Scratch 0.691; Fine-tune 0.764; Freeze_L1 0.589; Freeze_L3 0.607.
+- S5-C93: DCASE 2019 Task 1, as stated in the text: "Freeze_L1 and Freeze_L3 achieve accuracies of 0.689 and 0.607 respectively, and do not outperform the CNN14 trained from scratch."
+- S5-X04: Using a PANN as a feature extractor does not outperform fine-tuning or training from scratch when the audio recordings have a different distribution of AudioSet (acoustic scene classification).
+- S5-C94: DCASE 2018 Task 2 dataset: vocabulary of 41 labels from the AudioSet ontology; development set 9,473 audio recordings; durations from 300 ms to 30 s; metric mAP@3.
+- S5-R36: For variable-length recordings (DCASE 2018 Task 2), in training break or pad audio recordings into 4-second audio segments; in inference, average the predictions of those segments to obtain the prediction of an audio recording.
+- S5-C95: DCASE 2018 Task 2 mAP@3: STOA [52] 0.954; Scratch 0.902; Fine-tune 0.941; Freeze_L1 0.717; Freeze_L3 0.768.
+- S5-C96: MSoS dataset: five categories "Nature", "Music", "Human", "Effects" and "Urban"; development set 1,500 audio clips; evaluation set 500 audio clips; duration of 4 seconds.
+- S5-C97: MSoS accuracy: STOA [53] 0.930; Scratch 0.760; Fine-tune 0.960; Freeze_L1 0.886; Freeze_L3 0.930.
+- S5-C98: GTZAN dataset: 1,000 30-second music clips; 10 genres; sampling rate of 22,050 Hz; 10-fold cross validation.
+- S5-C99: GTZAN accuracy: STOA [56] 0.939; Scratch 0.758; Fine-tune 0.915; Freeze_L1 0.827; Freeze_L3 0.858.
+- S5-R37: On GTZAN, Freeze_L1 and Freeze_L3 achieve better performance than other systems trained with less than 10 clips per class; with more training clips, the fine-tuned CNN14 system performs better.
+- S5-C100: RAVDESS dataset: 24 professional actors (12 female, 12 male); 8 emotions; 1,440 audio clips in the development set; 4-fold cross validation.
+- S5-C101: RAVDESS accuracy: STOA [58] 0.645; Scratch 0.692; Fine-tune 0.721; Freeze_L1 0.397; Freeze_L3 0.401.
+- S5-R38: The parameters of a PANN need be fine-tuned to achieve good performance on the RAVDESS classification task, whose recordings may have different distributions of the AudioSet dataset.
+- S5-C102: Training samples per class evaluated: ESC-50 2, 5, 10, 20, 32 (all); DCASE 2019 Task 1 2, 5, 10, 20, 50, 100, 200, 500, ~918 (all); DCASE 2018 Task 2 2, 5, 10, 32 (all); MSoS 2, 5, 10, 20, 50, 100, 200, 300 (all); GTZAN 2, 5, 10, 20, 50, 100 (all); RAVDESS 2, 5, 10, 20, 50, 192 (all).
+- S5-R39: Fine-tuned PANNs always outperform PANNs trained from scratch on new tasks.

@@ -1,0 +1,110 @@
+# head-pose-estimation
+
+6DRepNet head pose: rotation representation, Gram-Schmidt mapping, geodesic loss, results. Locators: `sources/<ID>.md`.
+
+## Requirement
+- S1-R83: Feature: peeking events, with head direction from a pose model.
+- S1-R198: Check the head: for a person near a window, a pose model finds if the head is turned to the window.
+- S1-C64: Peeking is true when the person is in the window area for 3 seconds, with the head turned to the window; common false alert: a gardener or a window cleaner.
+- S1-C65: Peeking, head not visible, is true when the person is in the window area for 8 seconds; common false alert: a gardener or a window cleaner.
+- S1-R291: Risk: peeking is hard to see at night; effect: missed events; response: use a longer time rule when the head is not visible.
+
+## Method and results
+- S10-I01: Training code, testing code and trained models are open source at https://github.com/thohemp/6DRepNet360
+- S10-D01: 6DRepNet: the paper's head pose network, named after the 6D representation it uses; an earlier version with narrow angle prediction was published in [32] (https://arxiv.org/abs/2202.12555).
+- S10-D02: Landmark-based head pose method: detects facial landmarks first, then recovers the 3D head pose by aligning the predicted landmarks with a standardized 3D head model.
+- S10-X01: Landmark-based methods are highly dependent on precise landmark positions, require the target head to be shaped similar to the head model, and cannot estimate poses with occlusion or strongly rotated heads with too few or without visible face.
+- S10-D03: Landmark-free head pose method: directly estimates the head pose from the image in an end-to-end fashion, commonly with a deep neural network.
+- S10-C01: HopeNet [16] predictable rotation range: [-99,+99] degree for yaw, pitch, and roll.
+- S10-X02: Splitting continuous rotation variables into bins leads to a loss of information, and the commonly combined reduction of the target space eliminates the opportunity of tackling full rotation estimation.
+- S10-C02: WHENet [29] extends the yaw range but restricts pitch and roll between [-99,+99] degrees; Viet et al. [47] apply the same restriction.
+- S10-I02: Pipeline, inference: Image -> Model -> [a_1 a_2] (6D output) -> Gram-Schmidt Mapping f -> [b_1 b_2 b_3] (3x3 rotation matrix) -> [Yaw, Pitch, Roll].
+- S10-I03: Pipeline, training: Annotation [Yaw, Pitch, Roll] -> ground truth rotation matrix R_gt^{3x3}; Gram-Schmidt output -> predicted rotation matrix R_p^{3x3}; both go to the loss L_g(R_gt, R_p) (geodesic distance), which feeds back to the Model.
+- S10-D04: Euler angle representation: describes the rotation around each axis of the coordinate system, typically denoted yaw, pitch, roll.
+- S10-D05: Gimbal lock: state where the second elemental rotation reaches 90 or -90 degrees, so that yaw and pitch align on the same plane, the first and third axis are locked, and there are infinite solutions for the same rotation state.
+- S10-X03: Euler angles do not behave in the same continuous form as the visual appearance, which has a detrimental impact on the performance of neural networks; the dependency between first and third angle becomes stronger the more the pitch reaches the gimbal lock state.
+- S10-D06: Axis-angle representation: a unit vector v = (x~, y~, z~) that defines the axis of the rotation and an angle theta that describes the magnitude of its rotation.
+- S10-F01: q_0 = cos(theta/2), q_1 = x~ sin(theta/2), q_2 = y~ sin(theta/2), q_3 = z~ sin(theta/2); q_0, q_1, q_2, q_3 = parameters of rotation quaternion q; (x~, y~, z~) = unit vector v of the rotation axis; theta = rotation angle
+- S10-X04: Quaternions and axis-angle are not affected by the gimbal lock, but have an ambiguity from antipodal symmetry, with -v = v and -q = q respectively, so every orientation can be described by two different representations that are maximum far apart.
+- S10-I04: 300W-LP sample 1, one orientation in three forms: Euler angles [87.73 89.32 -87.93]; quaternion [0.707 -0.023 -0.707 0.031]; rotation matrix rows [0.000 0.012 -0.999], [-0.076 -0.997 -0.012], [-0.997 0.076 0.000].
+- S10-I05: 300W-LP sample 2, one orientation in three forms: Euler angles [-92.51 -98.02 81.73]; quaternion [-0.707 -0.029 0.706 0.041]; rotation matrix rows [0.002 -0.017 -0.999], [0.100 -0.995 0.017], [-0.995 -0.100 -0.001].
+- S10-D07: Rotation matrix R^{3x3}: rotation notation of 9 parameters that provides a continuous representation with a unique parameterization for each rotation.
+- S10-F02: R = [r_11 r_12 r_13; r_21 r_22 r_23; r_31 r_32 r_33]; R = rotation matrix in SO(3), size 3 x 3; r_ij = element in row i, column j
+- S10-F03: R R^T = I; R = 3 x 3 rotation matrix in SO(3); R^T = transposed matrix; I = identity matrix (orthogonality constraint)
+- S10-X05: Direct regression of the rotation matrix requires finding all nine parameters that at the same time satisfy the orthogonality constraint.
+- S10-D08: Orthogonality can be enforced in a sequential step by SVD (singular value decomposition), an extensive approach that finds the orthogonal vectors nearest to the predictions, or by the Gram-Schmidt process, which discards one vector and recreates the orthogonal matrix from the remaining two.
+- S10-R01: The method uses the rotation matrix representation instead of Euler angles, quaternions and axis-angles, and satisfies the orthogonality constraint by performing the Gram-Schmidt mapping inside the representation itself.
+- S10-F04: g_GS([a_1 a_2 a_3]) = [a_1 a_2]; a_1, a_2, a_3 = column vectors of the 3 x 3 rotation matrix; g_GS = mapping that drops the last column vector to give the 6D representation (printed in the source as g_GS = ([a_1 a_2 a_3]) = [a_1 a_2])
+- S10-F05: f_GS([a_1 a_2]) = [b_1 b_2 b_3]; a_1, a_2 = column vectors of the predicted 6D representation; b_1, b_2, b_3 = column vectors of the resulting 3 x 3 rotation matrix in SO(3) (printed in the source as f_GS = ([a_1 a_2]) = [b_1 b_2 b_3])
+- S10-F06: b_1 = a_1 / ||a_1||; a_1 = first column vector of the 6D prediction; b_1 = first column of the rotation matrix
+- S10-F07: b_2 = u_2 / ||u_2|| with u_2 = a_2 - (b_1 . a_2) b_1; a_2 = second column vector of the 6D prediction; b_1 = first column of the rotation matrix; "." = dot product; b_2 = second column of the rotation matrix
+- S10-F08: b_3 = b_1 x b_2; b_1, b_2, b_3 = columns of the rotation matrix; "x" = cross product, which ensures that the orthogonality constraint is satisfied for the resulting 3 x 3 matrix
+- S10-R02: The network predicts only 6 parameters, which a subsequent transformation maps into a 3 x 3 rotation matrix that incorporates the orthogonality constraint.
+- S10-X06: Using the Frobenius norm for measuring distances between two rotation matrices would break with the SO(3) manifold geometry.
+- S10-D09: Geodesic distance: the geometric interpretation of the shortest path between two 3D rotations.
+- S10-F09: L_g = cos^{-1}( (tr(R_p R_gt^T) - 1) / 2 ); L_g = geodesic distance, used as the training loss; R_p = estimated rotation matrix; R_gt = ground truth rotation matrix; R_p, R_gt in SO(3); tr = trace
+- S10-C03: 300W-LP dataset: 66,225 face samples from LFPW, AFW, HELEN and iBUG, enhanced to 122,450 samples by image flipping, based on around 4000 real images.
+- S10-R03: 300W-LP ground truth is provided in Euler angle format and is converted into matrix form for training.
+- S10-C04: AFLW2000 dataset: first 2,000 images of the AFLW dataset (printed "ALFW") annotated with ground truth 3D faces and the corresponding 68 landmarks.
+- S10-C05: BIWI dataset: 15,678 images created in a lab environment with 20 participants.
+- S10-R04: The head takes up only a small area in BIWI images, so the MTCNN [54] face detector is used to loosely crop the heads from the images.
+- S10-X07: 300W-LP, AFLW2000 and BIWI provide only samples with a frontal view (mostly between -99 deg and +99 deg range of yaw) and cannot be used for training of the entire head orientation range.
+- S10-C06: CMU Panoptic dataset setup: dome with 31 evenly arranged HD cameras; 30 sequences publicly available with multiple subjects per scene, standing in a ring, each oriented towards the center of the dome.
+- S10-I06: CMU Panoptic provides 3D facial landmark annotation and camera intrinsics and extrinsics, which enable extraction of head pose annotation from all camera angles (first done by Zhou et al. [29]).
+- S10-C07: CMU Panoptic head crops are accepted only with a minimum size of 320 for both axis, which gives 113914 samples in total.
+- S10-X11: The majority of the CMU Panoptic samples show the back of the head, and samples with frontal face view are likelier to be sorted out as too small because they were taken from a farther distance; therefore 300W-LP and CMU Panoptic are combined.
+- S10-C08: Combined 300W-LP + CMU Panoptic dataset: 236,364 data samples spanning the entire range of yaw rotation; it includes samples from cameras attached to the ceiling of the dome, which slightly expand the pitch range.
+- S10-I07: Combined dataset distribution (histogram, approximate reading): Panoptic yaw samples span -180 to about 170 degrees with peaks of about 20000 per bin near +/-180; 300W-LP yaw samples span about -90 to 80 degrees; pitch and roll samples concentrate around 0, mostly within about -60 to 20 degrees (pitch) and -40 to 30 degrees (roll).
+- S10-X12: Fig.4 uses Euler angles for presentation purposes only; they "cannot exactly represent the distribution of visual appearance in the dataset" (applies to S10-I07).
+- S10-F10: MAE = (1/N) * sum_{i=1}^{N} (|x_g - x_p|); MAE = Mean Absolute Error of the Euler angles; N = number of face images; x_g = ground truth pose parameters; x_p = predicted pose parameters
+- S10-F11: MAEV = (1/N) * sum_{i=1}^{N} cos^{-1}( (v_g . v_p) / (|v_g| |v_p|) ); MAEV = Mean Absolute Error of the vectors of the rotation matrix; N = number of face images in the dataset; v_g = ground truth head orientation vectors; v_p = predicted head orientation vectors
+- S10-D10: MAEV: metric introduced by [43] that defines the angle error between the three vectors of the rotation matrix, to surpass the limitations of the Euler representation.
+- S10-I08: Network: implemented in PyTorch; backbone ResNet50 with weights pretrained on ImageNet; final layer is a single fully connected layer with 6 outputs.
+- S10-C09: Training: 80 epochs, batch size of 80, Adam optimizer, learning [rate] of 1e^{-4}.
+- S10-R05: Training data augmentation with Albumentations [58]: random horizontal flipping, random scaling and cropping, random rotation, random occlusions, random blur, random brightness contrast changes, and random RGB shifts.
+- S10-C10: Random rotation augmentation range: up to [-45, +45] degrees.
+- S10-I09: Model variant 6DRepNet: trained on 300W-LP only; tested on AFLW2000 and BIWI.
+- S10-I10: Model variant 6DRepNet360: trained on the combined dataset (CMU + 300W-LP) for full rotation appearance; the remaining training configuration is the same as for 6DRepNet.
+- S10-R11: Most state-of-the-art methods do not provide the MAEV, so the authors retested the methods that are open source and calculated their MAEV based on the converted rotation matrices for each test sample.
+- S10-I11: Table 1 flags: positive I = results generated by the authors' own tests; negative I = not or only partially open-source, results are claims from authors; positive R = method targets the prediction of a wider range of rotation.
+- S10-C11: 6DRepNet (R negative) error in degrees: AFLW2000 Yaw 3.27, Pitch 4.58, Roll 2.98, MAE 3.61; BIWI Yaw 3.23, Pitch 5.32, Roll 2.78, MAE 3.78.
+- S10-C12: 6DRepNet vector error in degrees: AFLW2000 Left 4.33, Down 4.17, Front 5.06, MAEV 4.52; BIWI Left 4.66, Down 5.29, Front 6.03, MAEV 5.32.
+- S10-C13: 6DRepNet360 (R positive) error in degrees: AFLW2000 Yaw 3.73, Pitch 5.52, Roll 3.53, MAE 4.26; BIWI Yaw 3.37, Pitch 3.87, Roll 2.93, MAE 3.39.
+- S10-C14: 6DRepNet360 vector error in degrees: AFLW2000 Left 5.18, Down 4.70, Front 6.04, MAEV 5.31; BIWI Left 4.64, Down 4.57, Front 5.34, MAEV 4.85.
+- S10-C15: MAE AFLW2000 / BIWI in degrees: HopeNet 6.11 / 4.36; FSA-Net 5.34 / 4.61; HPE 5.28 / 4.29; QuatNet 4.50 / 4.15; TriNet 4.89 / 4.47; WHENet-V 4.83 / 3.48; WHENet 5.42 / 3.81; FDN 4.42 / 3.93; Viet et al. - / 4.48; MFDNet 4.38 / 3.62; DDD-Pose 4.22 / 4.52; Liu et al. 3.93 / 4.29; img2pose 3.91 / 3.78; MNN 3.83 / 3.66; RankPose 3.74 / 4.40.
+- S10-C30: Error in degrees, AFLW2000 Yaw, Pitch, Roll / BIWI Yaw, Pitch, Roll (flags I and R as in S10-I11, + = positive, - = negative): HopeNet (I +, R -) 6.40, 6.53, 5.39 / 4.54, 5.15, 3.37; FSA-Net (I +, R -) 4.83, 6.25, 4.94 / 4.64, 5.61, 3.57; HPE (I -, R -) 4.80, 6.18, 4.87 / 3.12, 5.18, 4.57; QuatNet (I -, R -) 3.97, 5.62, 3.92 / 2.94, 5.49, 4.01; TriNet (I +, R -) 4.36, 5.81, 4.51 / 3.11, 5.09, 5.20; WHENet-V (I -, R -) 4.44, 5.75, 4.31 / 3.60, 4.10, 2.73; WHENet (I -, R +) 5.11, 6.24, 4.92 / 3.99, 4.39, 3.06; FDN (I -, R -) 3.78, 5.61, 3.88 / 4.52, 4.70, 2.56; Viet et al. (I -, R +) -, -, - / 4.62, 4.29, 4.52; MFDNet (I -, R -) 4.30, 5.16, 3.69 / 3.40, 4.68, 2.77; DDD-Pose (I -, R -) 4.38, 4.85, 3.44 / 4.60, 6.02, 2.94; Liu et al. (I -, R -) 3.03, 5.06, 3.68 / 4.12, 5.61, 3.15; img2pose (I +, R -) 3.42, 5.03, 3.28 / 4.56, 3.54, 3.25; MNN (I -, R -) 3.34, 4.69, 3.48 / 3.98, 4.61, 2.39; RankPose (I +, R -) 3.26, 4.72, 3.23 / 4.54, 5.61, 3.05.
+- S10-C16: MAEV AFLW2000 / BIWI in degrees: HopeNet 7.64 / 6.33; FSA-Net 6.89 / 6.65; TriNet 6.31 / 6.64; img2pose 5.92 / 5.38; RankPose 4.63 / 6.37; no values for the other methods.
+- S10-C31: Vector error in degrees, AFLW2000 Left, Down, Front / BIWI Left, Down, Front: HopeNet 7.98, 6.40, 8.54 / 6.21, 5.75, 7.05; FSA-Net 6.88, 6.52, 7.28 / 6.27, 6.29, 7.38; TriNet 6.16, 5.95, 6.82 / 6.58, 5.80, 7.55; img2pose 6.00, 5.20, 6.55 / 4.83, 5.28, 6.04; RankPose 4.40, 4.42, 5.08 / 5.81, 5.91, 7.39; no values for the other methods.
+- S10-X13: The best BIWI result of 6DRepNet in respect to MAEV "ought to be considered with caution", as there are no MAEV results reported for the MAE top performers.
+- S10-C32: 6DRepNet360 surpasses WHENet-V on BIWI by 3%.
+- S10-C33: 6DRepNet360 BIWI pitch error is reduced by 33% (as printed) compared to the model trained solely on 300W-LP; Table 1 gives BIWI Pitch 5.32 (6DRepNet) and 3.87 (6DRepNet360).
+- S10-C34: Compared with WHENet, 6DRepNet360 achieves over 20% lower error rates on AFLW2000 and over a 10% higher accuracy on BIWI.
+- S10-R06: BIWI intra-dataset protocol: follow FSA-Net [17] and randomly split the BIWI dataset in a ratio of 7:3 for training and testing.
+- S10-C17: 70/30 BIWI Euler error in degrees, 6DRepNet: Yaw 2.39, Pitch 2.96, Roll 2.05, MAE 2.47.
+- S10-C18: 70/30 BIWI MAE of other methods in degrees: HopeNet 3.67; FSA-Net 6.84; FDN 3.29; MDFNet (as printed) [21] 3.22; TriNet 2.87; DDD-Pose 2.80.
+- S10-C35: 70/30 BIWI Euler error in degrees, Yaw, Pitch, Roll (flag I: + = positive, - = negative): HopeNet (I +) 3.35, 4.66, 3.00; FSA-Net (I +) 6.79, 9.18, 4.56; FDN (I -) 3.00, 3.98, 2.88; MDFNet (I -) 2.99, 3.68, 2.99; TriNet (I +) 2.79, 3.28, 2.53; DDD-Pose (I -) 3.04, 2.94, 2.43.
+- S10-C36: On the 70/30 BIWI dataset, 6DRepNet outperforms all other methods "by a margin of more to 10%" (as printed).
+- S10-C19: 70/30 BIWI vector error in degrees, 6DRepNet: Left 3.39, Down 3.27, Front 3.89, MAEV 3.52.
+- S10-C20: 70/30 BIWI MAEV of other methods in degrees: FSA-Net 10.18; HopeNet 5.66; TriNet 4.28.
+- S10-C37: 70/30 BIWI vector error in degrees, Left, Down, Front (flag I: + = positive, - = negative): FSA-Net (I +) 9.09, 10.19, 11.26; HopeNet (I +) 5.55, 5.64, 5.78; TriNet (I +) 4.12, 4.47, 4.24.
+- S10-R07: CMU Panoptic + 300W-LP intra-dataset protocol: randomly split the combined dataset into 70% training data and 30% test data.
+- S10-C21: CMU Panoptic + 300W-LP error in degrees, 6DRepNet360: Yaw 2.08, Pitch 3.16, Roll 2.75, MAE 2.66.
+- S10-C22: CMU Panoptic error of other methods in degrees (Yaw, Pitch, Roll, MAE): Viet et al. 9.55, 11.29, 8.32, 9.72; WHENet 8.51, 7.67, 6.78, 7.66.
+- S10-X08: The Table 4 comparison is to be considered with caution: the pipeline of [47] includes face detection and its test set has only CMU Panoptic samples, and the size and composition of the WHENet test set are not specified.
+- S10-R08: Error analysis splits the errors on AFLW2000 of range [-99 deg, 99 deg] into intervals of 33 deg, separately for yaw, pitch and roll, with all models trained solely on 300W-LP.
+- S10-I12: 6DRepNet MAE per interval on AFLW2000 (approximate chart reading, degrees, from the most negative to the most positive interval): yaw 10.4, 4.5, 2.5, 2.4, 4.5, 9.8; pitch 11, 9, 3, 4, 10, 11; roll 15, 6, 3, 3, 7, 10.
+- S10-C23: 6DRepNet outperforms RankPose overall by 3% and achieves over 60% smaller error rates for extreme pitch and roll rotations.
+- S10-F12: L_MSE = (1/N) * sum_{i=0}^{N} (y_p - y_gt)^2; L_MSE = Mean Squared Error loss used by most current methods; y_p, y_gt, N are not defined in the source
+- S10-R12: The geodesic distance gives better feedback about the distance between prediction and ground truth and is "better suited to be used as a loss function"; the network with geodesic loss performed "significantly better" than the one with MSE and "slightly better" than the combination of MSE and L_g.
+- S10-C24: Loss L_MSE, error in degrees: AFLW2000 Yaw 3.38, Pitch 4.89, Roll 3.33, MAE 3.87; BIWI Yaw 3.19, Pitch 6.52, Roll 2.81, MAE 4.17.
+- S10-C25: Loss L_g + L_MSE, error in degrees: AFLW2000 Yaw 3.26, Pitch 4.65, Roll 3.09, MAE 3.67; BIWI Yaw 3.17, Pitch 5.69, Roll 2.76, MAE 3.88.
+- S10-C26: Loss L_g, error in degrees: AFLW2000 Yaw 3.27, Pitch 4.58, Roll 2.98, MAE 3.61; BIWI Yaw 3.23, Pitch 5.32, Roll 2.78, MAE 3.78.
+- S10-C27: Backbone ResNet18, error in degrees: AFLW2000 Yaw 3.18, Pitch 4.81, Roll 3.26, MAE 3.75; BIWI Yaw 3.09, Pitch 5.94, Roll 2.93, MAE 3.99.
+- S10-C28: Backbone ResNet50, error in degrees: AFLW2000 Yaw 3.27, Pitch 4.58, Roll 2.98, MAE 3.61; BIWI Yaw 3.23, Pitch 5.32, Roll 2.78, MAE 3.78.
+- S10-R09: ResNet50 is not necessary for proper accuracy: the 50% smaller and more efficient ResNet18 reports similar performance, which is an important aspect in settings with limited computational resources.
+- S10-X09: Strong roll and pitch rotations are only marginally represented in the training data, which can lead to reduced robustness and accuracy in scenarios with unusual camera angles and head poses.
+- S10-X14: On the CMU Panoptic + 300W-LP test set, the 6DRepNet360 error rate for the yaw angle is consistently low, while the roll and pitch error rates increase with stronger rotations.
+- S10-C29: In the CMU Panoptic + 300W-LP test set only 3 samples exceed [-100,+100] degrees in roll and only 5 samples exceed [-100 deg,+100 deg] in pitch.
+- S10-I13: 6DRepNet360 MAE by ground truth angle on the CMU Panoptic + 300W-LP test set (approximate chart reading, degrees, at ground truth about -135, -96, -58, -19, 19, 58, 96, 135): yaw 5, 5, 1.3, 1.3, 1.4, 1.5, 4, 3; pitch 29, 14, 5, 2, 3, 10, 14, 15; roll 43, 19, 11, 2, 2, 9, 14, 19.
+- S10-R10: Image rotation augmentation is used to synthetically expand the roll and pitch range, because training and test data for this extended range are lacking.
+- S10-X10: CMU Panoptic is taken in laboratory settings with similar background and lighting conditions; additional data with stronger variation could benefit generalization.

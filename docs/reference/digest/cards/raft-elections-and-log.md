@@ -1,0 +1,72 @@
+# raft-elections-and-log
+
+Raft terms, elections, log replication, log repair. Locators: `sources/<ID>.md`.
+
+## Terms and elections
+- S14-D05: Server states: at any given time each server is in one of three states: leader, follower, or candidate.
+- S14-R27: In normal operation there is exactly one leader and all of the other servers are followers.
+- S14-X09: Followers are passive: they issue no requests on their own but simply respond to requests from leaders and candidates.
+- S14-R28: The leader handles all client requests; if a client contacts a follower, the follower redirects it to the leader.
+- S14-D06: Term: a division of time of arbitrary length, numbered with consecutive integers, that begins with an election; terms act as a logical clock.
+- S14-D07: Election: the start of a term, in which one or more candidates attempt to become leader; the winner serves as leader for the rest of the term.
+- S14-R29: After a split vote the term ends with no leader, and a new term (with a new election) begins shortly.
+- S14-R91: Different servers may observe the transitions between terms at different times.
+- S14-R92: In some situations a server may not observe an election or even entire terms.
+- S14-R30: Current terms are exchanged whenever servers communicate; if one server's current term is smaller than the other's, then it updates its current term to the larger value.
+- S14-R31: If a candidate or leader discovers that its term is out of date, it immediately reverts to follower state.
+- S14-R32: If a server receives a request with a stale term number, it rejects the request.
+- S14-I31: The consensus algorithm requires only two types of RPCs: RequestVote (initiated by candidates during elections) and AppendEntries (initiated by leaders to replicate log entries and to provide a form of heartbeat).
+- S14-R33: Servers retry RPCs if they do not receive a response in a timely manner, and they issue RPCs in parallel for best performance.
+- S14-R34: When servers start up, they begin as followers.
+- S14-R35: A server remains in follower state as long as it receives valid RPCs from a leader or candidate.
+- S14-D08: Heartbeat: an AppendEntries RPC that carries no log entries, sent periodically by a leader to all followers in order to maintain its authority.
+- S14-D09: Election timeout: the period of time without communication after which a follower assumes there is no viable leader and begins an election.
+- S14-R36: To begin an election, a follower increments its current term, transitions to candidate state, votes for itself and issues RequestVote RPCs in parallel to each of the other servers in the cluster.
+- S14-R37: A candidate continues in this state until one of three things happens: (a) it wins the election, (b) another server establishes itself as leader, or (c) a period of time goes by with no winner.
+- S14-R38: A candidate wins an election if it receives votes from a majority of the servers in the full cluster for the same term.
+- S14-X10: Each server will vote for at most one candidate in a given term, on a first-come-first-served basis.
+- S14-R39: Once a candidate wins an election, it becomes leader and sends heartbeat messages to all of the other servers to establish its authority and prevent new elections.
+- S14-R40: If a candidate receives an AppendEntries RPC whose leader's term is at least as large as the candidate's current term, then the candidate recognizes the leader as legitimate and returns to follower state.
+- S14-R41: If the term in the AppendEntries RPC is smaller than the candidate's current term, then the candidate rejects the RPC and continues in candidate state.
+- S14-D10: Split vote: many followers become candidates at the same time and votes are split so that no candidate obtains a majority.
+- S14-R42: On a split vote, each candidate will time out and start a new election by incrementing its term and initiating another round of RequestVote RPCs.
+- S14-C02: Election timeout = chosen randomly from a fixed interval (e.g., 150-300ms); the recommendation is "a conservative election timeout such as 150-300ms" (the source gives the range as an example in both places).
+- S14-R43: Each candidate restarts its randomized election timeout at the start of an election, and it waits for that timeout to elapse before starting the next election.
+
+## Log replication
+- S14-R44: The leader appends the client command to its log as a new entry, then issues AppendEntries RPCs in parallel to each of the other servers to replicate the entry.
+- S14-R45: When the entry has been safely replicated, the leader applies the entry to its state machine and returns the result of that execution to the client.
+- S14-R46: If followers crash or run slowly, or if network packets are lost, the leader retries AppendEntries RPCs indefinitely (even after it has responded to the client) until all followers eventually store all log entries.
+- S14-I32: Log entry: a state machine command, the term number when the entry was received by the leader, and an integer index identifying its position in the log.
+- S14-I46: Example log, entries as index: term command; leader = 1: 1 x←3; 2: 1 y←1; 3: 1 y←9; 4: 2 x←2; 5: 3 x←0; 6: 3 y←7; 7: 3 x←5; 8: 3 x←4.
+- S14-I47: Example log, first follower: holds entries 1 to 5, with the same terms and commands as the leader.
+- S14-I48: Example log, second follower: holds entries 1 to 8, with the same terms and commands as the leader.
+- S14-I49: Example log, third follower: holds entries 1 to 2, with the same terms and commands as the leader.
+- S14-I50: Example log, fourth follower: holds entries 1 to 7, with the same terms and commands as the leader.
+- S14-I51: Example log: the committed entries are entries 1 to 7; entry 8 is not in the committed range.
+- S14-D11: Committed: a log entry that is safe to apply to the state machines; it is durable and will eventually be executed by all of the available state machines.
+- S14-R47: A log entry is committed once the leader that created the entry has replicated it on a majority of the servers; this also commits all preceding entries in the leader's log, including entries created by previous leaders.
+- S14-R48: The leader keeps track of the highest index it knows to be committed, and it includes that index in future AppendEntries RPCs (including heartbeats).
+- S14-R49: Once a follower learns that a log entry is committed, it applies the entry to its local state machine (in log order).
+- S14-X11: If two entries in different logs have the same index and term, then they store the same command.
+- S14-X12: If two entries in different logs have the same index and term, then the logs are identical in all preceding entries.
+- S14-X13: A leader creates at most one entry with a given log index in a given term, and log entries never change their position in the log.
+- S14-R50: AppendEntries consistency check: the leader includes the index and term of the entry in its log that immediately precedes the new entries; if the follower does not find an entry in its log with the same index and term, then it refuses the new entries.
+- S14-R93: Whenever AppendEntries returns successfully, the leader knows that the follower's log is identical to its own log up through the new entries.
+- S14-R104: During normal operation, the logs of the leader and followers stay consistent, so the AppendEntries consistency check never fails.
+- S14-R51: The leader handles inconsistencies by forcing the followers' logs to duplicate its own: conflicting entries in follower logs will be overwritten with entries from the leader's log.
+- S14-I33: Log divergence case, entry terms by index from 1: leader for term 8 = 1,1,1,4,4,5,5,6,6,6.
+- S14-I34: Log divergence case, follower (a), missing entries: terms = 1,1,1,4,4,5,5,6,6.
+- S14-I35: Log divergence case, follower (b), missing entries: terms = 1,1,1,4.
+- S14-I36: Log divergence case, follower (c), extra uncommitted entries: terms = 1,1,1,4,4,5,5,6,6,6,6.
+- S14-I37: Log divergence case, follower (d), extra uncommitted entries: terms = 1,1,1,4,4,5,5,6,6,6,7,7.
+- S14-I38: Log divergence case, follower (e), missing and extra entries: terms = 1,1,1,4,4,4,4.
+- S14-I39: Log divergence case, follower (f), missing and extra entries: terms = 1,1,1,2,2,2,3,3,3,3,3.
+- S14-R52: To bring a follower's log into consistency with its own, the leader must find the latest log entry where the two logs agree, delete any entries in the follower's log after that point, and send the follower all of the leader's entries after that point.
+- S14-R53: When a leader first comes to power, it initializes all nextIndex values to the index just after the last one in its log (11 in Figure 7).
+- S14-R54: After a rejection by the consistency check, the leader decrements nextIndex and retries the AppendEntries RPC until the leader and follower logs match.
+- S14-R94: When nextIndex reaches a point where the leader and follower logs match, AppendEntries will succeed, which removes any conflicting entries in the follower's log and appends entries from the leader's log (if any).
+- S14-R95: Once AppendEntries succeeds, the follower's log is consistent with the leader's, and it will remain that way for the rest of the term.
+- S14-R96: The protocol can be optimized to reduce the number of rejected AppendEntries RPCs; see [29] (the extended version of this paper) for details.
+- S14-R55: A leader does not need to take any special actions to restore log consistency when it comes to power; the logs automatically converge in response to failures of the AppendEntries consistency check.
+- S14-R56: Raft can accept, replicate, and apply new log entries as long as a majority of the servers are up; in the normal case a new entry can be replicated with a single round of RPCs to a majority of the cluster; and a single slow follower will not impact performance.

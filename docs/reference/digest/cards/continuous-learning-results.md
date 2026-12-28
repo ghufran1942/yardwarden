@@ -1,0 +1,84 @@
+# continuous-learning-results
+
+Ekya implementation, evaluation, cloud comparison, limits. Locators: `sources/<ID>.md`.
+
+## Implementation and setup
+- S17-I10: Ekya uses PyTorch for running and training ML models; each component is a collection of long-running processes with the Ray actor model
+- S17-I11: The micro-profiler and training/inference jobs run as independent actors which are controlled by the thief scheduler actor
+- S17-I12: Dynamic reallocation of GPU between training and inference processes uses Nvidia MPS, which provides resource isolation within a GPU by intercepting CUDA calls and rescheduling them
+- S17-R56: Ekya adapts to errors in profiling by reactively adjusting its allocations if the actual model performance diverges from the predictions of the micro-profiler
+- S17-I13: Dashboard camera datasets: Waymo Open (1000 video segments with in total 200K frames) and Cityscapes (5K frames captured by 27 cameras)
+- S17-I14: Stationary camera datasets: "Urban Building" (cameras mounted in a building) and "Urban Traffic" (five traffic intersections), both collected over 24-hour durations
+- S17-C31: Retraining window in the experiments = 200 seconds; each video is split into 200 second segments
+- S17-R57: For datasets without continuous timestamps, create retraining windows by concatenating images from the same camera in chronological order to form a long video stream and split it into 200 second segments
+- S17-I15: Edge DNNs: ResNet18, MobileNetV2 and ShuffleNet for object classification; TinyYOLOv3 and SSD for object detection
+- S17-I16: Golden models for ground truth labels: ResNeXt 101 for object classification and YOLOv3 for object detection
+- S17-I17: Testbed: AWS EC2 p3.2xlarge for 1 GPU experiments and p3.8xlarge for 2 GPU experiments, with Nvidia V100 GPUs with NVLink interconnects
+- S17-I18: Simulator input: the accuracy and resource usage (in GPU time) of training/inference configurations logged from the testbed, with accuracy over GPU-time for each training job and the inference accuracy on the real videos
+- S17-I19: A retraining configuration combines the number of epochs to train, batch size, number of neurons in the last layer, number of layers to retrain, and the fraction of data between retraining windows to use for retraining
+- S17-C32: Object detection models (TinyYOLO and SSDLite): batch size = 8
+- S17-C33: Object detection models (TinyYOLO and SSDLite): fraction of layers frozen between 0.7 and 0.9
+- S17-C34: Resource requirements of the configurations for the detection models vary by 153×
+- S17-I20: Uniform scheduler baseline: (a) a fixed retraining configuration, and (b) a static retraining/inference resource allocation
+- S17-R58: The uniform scheduler picks two points on the Pareto frontier from a hold-out dataset as fixed configurations, "high" (Config 1) and "low" (Config 2) resource usage, and uses one of them for all retraining windows in a test
+- S17-C35: Hold-out dataset = two video streams that were never used in later tests; also used to customize the off-the-shelf DNN inference model
+- S17-C36: Thief scheduler decision time = 9.4s for 10 video streams across 8 GPUs with 18 configurations per model for a 200s retraining window
+- S17-D23: Inference accuracy: % of images correctly classified for object classification; F1 score for detection
+- S17-C37: Detection F1 score is measured at a 0.3 threshold for the Intersection-over-Union of the bounding box
+- S17-D24: Capacity: the maximum number of concurrent video streams subject to an accuracy threshold
+- S17-X16: The evaluation always keeps up with the video frame rate (i.e., no indefinite frame queueing)
+
+## Results
+- S17-C38: Accuracy target for capacity = 0.75
+- S17-C39: Ekya: capacity 2 at 1 GPU, 8 at 2 GPUs, scaling factor 4x
+- S17-C40: Uniform (Config 1, 50%): capacity 2 at 1 GPU, 2 at 2 GPUs, scaling factor 1x
+- S17-C41: Uniform (Config 2, 90%): capacity 2 at 1 GPU, 4 at 2 GPUs, scaling factor 2x
+- S17-C42: Uniform (Config 2, 50%): capacity 2 at 1 GPU, 4 at 2 GPUs, scaling factor 2x
+- S17-C43: Uniform (Config 2, 30%): capacity 0 at 1 GPU, 2 at 2 GPUs, scaling factor "-"
+- S17-D25: "Uniform (Cfg 1, 90%)": the uniform scheduler allocates 90% GPU to inference, 10% to retraining
+- S17-C68: ResNet18 accuracy at 2/4/6/8 video streams, by provisioned GPUs; Cityscapes (Fig.6a) and Waymo (Fig.6b) plot the same values: 1 GPU: Ekya 0.87/0.83/0.75/0.71, Uniform (Cfg 1, 50%) 0.87/0.74/0.69/0.46, Uniform (Cfg 2, 30%) 0.74/0.70/0.63/0.54, Uniform (Cfg 2, 50%) 0.81/0.67/0.62/0.41, Uniform (Cfg 2, 90%) 0.86/0.77/0.67/0.60; 2 GPUs: Ekya 0.88/0.85/0.81/0.74, Uniform (Cfg 1, 50%) 0.87/0.81/0.75/0.61, Uniform (Cfg 2, 30%) 0.85/0.77/0.74/0.51, Uniform (Cfg 2, 50%) 0.87/0.72/0.62/0.54, Uniform (Cfg 2, 90%) 0.86/0.74/0.72/0.65
+- S17-R59: Streams are shuffled, assigned an id (0-10) and introduced in the same increasing order of id in all experiments, so that schedulers tested for k parallel streams use the same k streams
+- S17-C44: Accuracy advantage over the uniform baselines = up to 29% under 1 GPU and 23% under 2 GPU
+- S17-R60: As the number of video streams increases, Ekya gradually shifts more resource from retraining to inference and uses cheaper retraining configurations
+- S17-C45: MobileNetV2 and ShuffleNet: up to 22% better accuracy than uniform baselines
+- S17-C69: Accuracy at 2/4/6/8 video streams, object classification models: MobileNetV2: Ekya 0.78/0.69/0.63/0.59, Uniform (Cfg 1, 50%) 0.71/0.59/0.54/0.43, Uniform (Cfg 2, 30%) 0.62/0.56/0.47/0.35, Uniform (Cfg 2, 50%) 0.68/0.64/0.58/0.51, Uniform (Cfg 2, 90%) 0.65/0.62/0.52/0.43; ShuffleNet: Ekya 0.74/0.65/0.59/0.53, Uniform (Cfg 1, 50%) 0.65/0.59/0.43/0.41, Uniform (Cfg 2, 30%) 0.59/0.53/0.45/0.38, Uniform (Cfg 2, 50%) 0.60/0.54/0.50/0.46, Uniform (Cfg 2, 90%) 0.63/0.58/0.51/0.42
+- S17-C46: Object detection: F1 score better than the uniform baseline by 19% at the same number of concurrent video streams
+- S17-C70: Accuracy (F1 score) at 2/3/4/5 video streams, object detection models: TinyYOLOv3: Ekya 0.76/0.69/0.63/0.52, Uniform (Cfg 1, 50%) 0.69/0.61/0.52/0.41, Uniform (Cfg 2, 30%) 0.62/0.51/0.42/0.31, Uniform (Cfg 2, 50%) 0.71/0.62/0.57/0.45, Uniform (Cfg 2, 90%) 0.72/0.58/0.49/0.38; SSDLite w/ MobileNet: Ekya 0.73/0.65/0.57/0.51, Uniform (Cfg 1, 50%) 0.65/0.59/0.53/0.41, Uniform (Cfg 2, 30%) 0.64/0.58/0.52/0.41, Uniform (Cfg 2, 50%) 0.67/0.55/0.50/0.43, Uniform (Cfg 2, 90%) 0.59/0.52/0.46/0.32
+- S17-C47: With 10 concurrent video streams, Ekya at 4 GPUs achieves higher accuracy than the baselines at 16 GPUs (4× resource saving)
+- S17-C71: Inference accuracy with 10 video streams at 1/2/4/8 provisioned GPUs: Cityscapes: Ekya 0.48/0.66/0.76/0.78, Uniform (Cfg 1, 50%) 0.30/0.49/0.65/0.69, Uniform (Cfg 2, 30%) 0.22/0.40/0.53/0.68, Uniform (Cfg 2, 50%) 0.30/0.49/0.65/0.69, Uniform (Cfg 2, 90%) 0.46/0.63/0.69/0.69; Waymo: Ekya 0.54/0.74/0.84/0.87, Uniform (Cfg 1, 50%) 0.34/0.55/0.74/0.79, Uniform (Cfg 2, 30%) 0.25/0.44/0.60/0.76, Uniform (Cfg 2, 50%) 0.34/0.54/0.72/0.77, Uniform (Cfg 2, 90%) 0.51/0.69/0.76/0.76; Urban Building: Ekya 0.56/0.76/0.84/0.86, Uniform (Cfg 1, 50%) 0.35/0.56/0.75/0.80, Uniform (Cfg 2, 30%) 0.25/0.45/0.61/0.77, Uniform (Cfg 2, 50%) 0.34/0.55/0.74/0.78, Uniform (Cfg 2, 90%) 0.52/0.71/0.78/0.78; Urban Traffic: Ekya 0.57/0.77/0.84/0.85, Uniform (Cfg 1, 50%) 0.38/0.62/0.80/0.83, Uniform (Cfg 2, 30%) 0.26/0.47/0.67/0.81, Uniform (Cfg 2, 50%) 0.35/0.56/0.76/0.80, Uniform (Cfg 2, 90%) 0.51/0.70/0.77/0.78
+- S17-R61: Ekya retrains the model only when it benefits and allocates different amounts of GPUs to the retraining jobs, depending on how much accuracy gain is expected from retraining on each stream
+- S17-C48: Inference accuracy in the two-stream allocation example = 0.82 (video stream #1) and 0.83 (video stream #2)
+- S17-D26: Ekya-FixedRes: Ekya without smart resource allocation, using the inference/training resource partition of the uniform baseline
+- S17-D27: Ekya-FixedConfig: Ekya without microprofiling-based configuration selection, using the fixed configuration of the uniform baseline
+- S17-C72: Inference accuracy at 2/4/6/8 provisioned GPUs: Ekya 0.66/0.76/0.77/0.78, Ekya w. 50% inference resource (Ekya-FixedRes) 0.62/0.69/0.71/0.72, Ekya w. fixed retrain Cfg 2 (Ekya-FixedConfig) 0.52/0.71/0.73/0.74, Uniform (Cfg 2, 50%) 0.49/0.65/0.69/0.69; stated setup: 10 video streams with 4 GPUs provisioned
+- S17-C49: Retraining window of 10 seconds is too small: accuracy is equivalent to no retraining accuracy
+- S17-C50: Ekya accuracy by retraining window size: 10 s ~0.61; 50 s ~0.77; 100 s ~0.85; 200 s ~0.86; 400 s ~0.85; 600 s ~0.81; 800 s ~0.79; 1000 s ~0.77; no-retrain accuracy ~0.6 throughout
+- S17-C51: Changing Δ (allocation quantum) from 1.0 (one full GPU) to 0.1 (fraction of a GPU) increases the accuracy by ∼ 8% with 10 video streams
+- S17-C52: Scheduler runtime at Δ = 0.1 (allocation quantum, fraction of a GPU) = 9.5 seconds, 4.7% of the retraining window (200s)
+- S17-C53: Micro-profiling duration = 4.4 seconds for a 200s window
+- S17-C54: Estimator evaluation: micro-profiler run on all configurations for 5 epochs on 10% of the retraining data, compared with accuracies when trained on 100% of the data for 5, 15 and 30 epochs
+- S17-C55: With up to 20% error (gaussian noise added to the predicted retraining accuracy) in the profiler prediction, the maximum accuracy drop is 3%
+- S17-C73: Inference accuracy at 1/2/4/8 provisioned GPUs under controlled error ε added to the accuracy estimates: Ekya ε=0% 0.48/0.65/0.76/0.77, Ekya ε=5% 0.47/0.65/0.75/0.76, Ekya ε=10% 0.48/0.65/0.74/0.76, Ekya ε=20% 0.47/0.63/0.73/0.75, Ekya ε=50% 0.45/0.60/0.72/0.73, Uniform (C2, 50%) 0.30/0.50/0.68/0.72
+- S17-F06: HD (720p) video stream at 4Mbps and 10% data sub-sampling over a retraining window of 400 seconds amounts to 160Mb of training data per camera per window
+- S17-C56: ResNet18 trained model size = 398 Mb
+- S17-C57: Uploading 160Mb for each of 8 cameras at 5.1 Mbps and downloading 398 Mb models at 17.5 Mbps takes 432 seconds excluding retraining time, which exceeds the 400 seconds retraining window
+- S17-C74: Table 3 test conditions: Cityscapes dataset, simulator extended to account for network delays during retraining, 8 videos, 4 GPUs, 400s retraining window, retraining in the cloud assumed "instantaneous"; Cellular = one 4G subscription, Cellular (2×) = two
+- S17-C58: Cellular: uplink 5.1 Mbps, downlink 17.5 Mbps, accuracy 68.5%, bandwidth gap uplink 10.2×, downlink 3.8×
+- S17-C59: Satellite: uplink 8.5 Mbps, downlink 15 Mbps, accuracy 69.2%, bandwidth gap uplink 5.9×, downlink 4.4×
+- S17-C60: Cellular (2×): uplink 10.2 Mbps, downlink 35 Mbps, accuracy 71.2%, bandwidth gap uplink 5.1×, downlink 1.9×
+- S17-C61: Ekya: accuracy 77.8%, no uplink or downlink use ("-")
+- S17-C62: Cloud alternatives need additional uplink capacity of 5×-10× and downlink capacity of 2×-4× to match Ekya's accuracy
+- S17-X17: Ekya sends no data out of the edge
+- S17-R62: When the edge-cloud network has sufficient bandwidth, e.g. a private leased connection, using the cloud to retrain the models can be a viable design choice
+- S17-C75: Cached-model comparison: a few tens of DNNs pre-trained and cached from earlier windows of the Waymo dataset, tested with four selection heuristics
+- S17-R63: Class-distribution-based selection picks the cached DNN whose training data class distribution has the closest Euclidean distance with the current window's data
+- S17-R64: Time-of-day-based selection picks the cached DNN whose training data time matches the current window
+- S17-R65: Object-count-based selection picks the cached DNN based on similar count of objects
+- S17-R66: Location-based selection picks the cached DNNs trained on the same city as the current window
+- S17-X18: Time-of-day-based, object-count-based and location-based selection are agnostic to the class distributions of training data, so the selected cached models sometimes do not cover all classes in the current window
+- S17-C63: Mean accuracy of continuous retraining over re-using cached models = up to 26% higher
+- S17-C76: Accuracy in retraining windows 1/2/3/4/5/6/7/8/9: Ekya 0.90/0.97/0.79/0.90/0.87/0.89/0.83/0.90/0.94, Time of day based 0.73/0.97/0.41/0.76/0.84/0.76/0.75/0.65/0.93, Class distribution based 0.69/0.97/0.37/0.60/0.77/0.77/0.67/0.61/0.93, Object count based 0.69/0.97/0.37/0.65/0.77/0.77/0.73/0.70/0.93, Location based 0.52/0.92/0.07/0.60/0.62/0.39/0.68/0.65/0.86
+- S17-C77: Median of (Ekya's accuracy - baseline's accuracy) across video streams, with box range: Class distribution based 0.05 (0.01 to 0.15), Time of day based 0.10 (0.03 to 0.21), Object count based 0.09 (0.03 to 0.21), Location based 0.14 (0.06 to 0.49)
+- S17-X19: Ekya allocates GPU resources on a single edge; a hierarchy of edges needs extension to multi-resource allocation (compute and network) and to heterogeneity in edge hardware
+- S17-X20: In a hierarchy of edge clusters, care has to be taken to decide the portions of the retraining that can happen on edge devices that are not owned by the enterprise
+- S17-X21: The thief scheduler requires that the resource-accuracy function be strictly increasing, i.e. allocation of more resources to training results in increasing accuracy; when this does not hold, estimates can be erroneous and allocations sub-optimal

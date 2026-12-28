@@ -1,0 +1,108 @@
+# gpu-serving-results
+
+Nexus motivation, model costs, evaluation workloads and results. Locators: `sources/<ID>.md`.
+
+## Motivation and terms
+- S16-C01: In large-scale case studies on 16 GPUs, when required to stay within latency constraints at least 99% of the time, Nexus can process requests at rates 1.8-12.7× higher than state of the art systems can.
+- S16-C02: A long-running multi-application deployment stays within 84% of optimal utilization and, on a 100-GPU cluster, violates latency SLOs on 0.27% of requests.
+- S16-R65: To realize the cost savings of accelerators such as GPUs, it is essential to run them at sustained high utilization.
+- S16-C65: Target service scale: a cloud-scale video analysis service that allows thousands of tenants to analyze thousands of streams each concurrently.
+- S16-C03: Modern GPU devices each provide over 100 TFLOPS.
+- S16-R01: Place different types of networks on the same GPU, and select and schedule them so as to maximize their combined throughput while satisfying latency bounds.
+- S16-X01: Batching works only when multiple inputs are applied to the same model in conventional DNN execution systems.
+- S16-R02: The batching-aware scheduler's schedule specifies the GPUs needed, the distribution of DNNs across them, and the order of their execution so as to maximize execution throughput while staying within latency bounds.
+- S16-R03: Nexus allows groups of related DNN invocations to be written as queries and provides automated query optimization to assign optimal batch sizes to the components of the query so as to maximize overall execution throughput of the query while staying within its latency bounds.
+- S16-R04: Nexus allows batching of parts of networks with different batch sizes, which enables the batched execution of specialized networks.
+- S16-I01: Nexus is implemented as a containerized system deployable on a commercial cloud and comprises roughly 10k lines of C++.
+- S16-C04: At at least 99% of requests handled within latency SLOs on 16 GPUs, Nexus handles 1.8-4.4× more requests on a traffic monitoring application, and 9.4-12.7× on a game-stream analysis case study, compared with Tensorflow Serving and Clipper.
+- S16-C05: On a 100-GPU cluster, 7 applications and 12 different models, Nexus achieves a maximal request rate of over 98.7% while maintaining similar high throughputs.
+- S16-D01: SLO: Service Level Objective; the source expands the term only, as "latency Service Level Objectives (SLOs)" and "latency SLO (Service Level Objective)".
+- S16-I02: Vision processing pipeline: video stream -> frame sampling -> (frame) -> light-weight analysis -> (query + windows) -> DNN-based analysis -> (DNN outputs) -> aggregation -> video analysis outputs.
+- S16-C06: Nexus is designed to provide DNN-based analysis for tens of thousands of streams.
+- S16-D02: Frame: an image that CPU-based code, either on the edge or in the cloud, selects from the stream for processing.
+- S16-D03: Window: a part of the image that business logic identifies as needing deeper analysis.
+- S16-D04: Query (DNN query): a single DNN applied to a window, or a sequence of dependent DNN applications, e.g. running an object detector on the window and running a car make/model detector on all sub-windows containing cars.
+- S16-I03: Table 1 columns: Model; CPU lat. (ms); GPU lat. (ms); CPU cost ($) (0.1TF peak); TPU cost ($) (180TF peak); GPU cost ($) (125TF peak); costs are per-device prices for 1000 invocations assuming peak execution rates on on-demand instances of AWS c5.large (Intel AVX 512), p2.xlarge (NVIDIA K80), p3.2xlarge (NVIDIA V100) and GCP Cloud TPU.
+- S16-C07: Lenet5: CPU lat. 6 ms; GPU lat. <0.1 ms; per 1000 invocations: CPU cost $0.01; TPU cost $0.00; GPU cost $0.00.
+- S16-C08: VGG7: CPU lat. 44 ms; GPU lat. <1 ms; per 1000 invocations: CPU cost $0.13; TPU cost $0.01; GPU cost $0.01.
+- S16-C09: Resnet50: CPU lat. 1130 ms; GPU lat. 6.2 ms; per 1000 invocations: CPU cost $4.22; TPU cost $0.48; GPU cost $0.12.
+- S16-C10: Inception4: CPU lat. 2110 ms; GPU lat. 7.0 ms; per 1000 invocations: CPU cost $8.09; TPU cost $0.93; GPU cost $0.23.
+- S16-C11: Darknet53: CPU lat. 7210 ms; GPU lat. 26.3 ms; per 1000 invocations: CPU cost $24.74; TPU cost $2.85; GPU cost $0.70.
+- S16-C12: A stream is typically sampled a few times a second or minute, and the DNN query should complete execution in tens to hundreds of milliseconds (for "live" applications) or within several hours (for "batch" applications).
+- S16-C13: Accelerators can yield a cost advantage over state of the art CPUs of up to 9× (for TPUs) and 34× (for GPUs).
+- S16-F01: 125 TFLOPS ÷ 20 MOPs = 6.25M inputs/second; 125 TFLOPS = capacity of one NVIDIA V100; 20 MOPs = operations to run the LeNet model of Table 1 once; result = input rate a single V100 would require to run at full utilization
+- S16-R05: Aggregate inputs across streams and applications to funnel adequate work to each accelerator, because no single stream, or even most applications, can yield the required rates.
+- S16-R66: Having enough work is not sufficient to achieve high utilization: it is important to group the right type of work in the right place.
+- S16-D05: Layers (kernels): dense linear algebra operations (e.g., matrix multiplication and convolution) that make up a DNN; networks are also called models.
+- S16-C14: Kernels require MFLOPs to GFLOPs to execute, and range in size from one MB to hundreds of MBs.
+- S16-X20: By default, the GPU simply executes the kernels presented to it in the order received.
+- S16-C15: Loading models into memory can cost hundreds of milliseconds to seconds.
+- S16-R06: When serving DNNs at high volume, place the DNN on a particular GPU by pre-loading it on to GPU memory and then re-use it across many subsequent invocations.
+- S16-D06: Batching: grouping input matrices into higher-dimensional ones before applying custom "batched" implementations of the kernels.
+- S16-C16: On an NVIDIA GTX1080, batching improves the throughput of model execution by 4.7-13.3× for batch sizes of 32 for VGG, ResNet, and Inception models relative to executing them individually.
+- S16-F02: batch_lat(b) = αb + β; batch_lat(b) = batched execution latency; b = batch size; β = fixed cost to invoke a model; α = cost of each additional task in the batch
+- S16-D07: Specialized model: a smaller model adapted (using "transfer learning") to the few objects, faces, etc. relevant to an application by altering ("re-training") just the output layers.
+- S16-R07: Automate the allocation of GPU resources and the placement and scheduling of models across allocated resources, and provide a distributed frontend that scales with requests, on a continuing basis to adapt to workloads.
+- S16-R08: Provide a query mechanism that (a) allows related DNN execution tasks to be specified jointly, and (b) allows the user to specify the latency SLO just at the whole-query level.
+- S16-R09: Analyze the query and allocate latency bounds and batch sizes to constituent DNN tasks so as to maximize the throughput of the whole query.
+- S16-R10: Automatically identify common subgraphs of models and execute them in a batch.
+- S16-X02: Nexus provides non-approximating execution of the incoming models.
+- S16-R11: Use a fast data plane that dispatches incoming messages from the frontend to backend GPUs and a slower control plane that performs more heavyweight scheduling tasks, such as resource allocation, packing and load balancing.
+- S16-X03: Nexus views the optimization, selection, and combination of models as best done by the application, and provides no special support for these functions.
+- S16-R67: DNN serving has to be performed within tight latency SLOs while maintaining high utilization.
+
+## Evaluation
+- S16-D24: Throughput (evaluation): for a given workload and cluster, the maximum rate of queries that Nexus can process such that 99% of them are served within their latency SLOs.
+- S16-C66: Evaluation cluster sizes: small = 16 GPUs; large = 100 GPUs; run on various mixes of the applications and input videos in Table 4.
+- S16-I23: Feature abbreviations: SS = squishy scheduling; ED = early drop; QA = complex query analysis; PB = prefix-batching; QA-k = related complex query has k stages; det. = detection; rec. = recognition; trk. = tracking.
+- S16-I24: game: analyze streamed video games; models: text, object rec.; input: Twitch streams, 1 week, 50 streamers; features: SS, ED, QA-1, PB.
+- S16-I25: traffic: surveil traffic on streets; models: object det., face rec.; input: traffic cameras, 1 week, 20 cameras; features: SS, ED, QA-2.
+- S16-I26: dance: rate dance performances; models: person det., pose rec.; input: dance videos from YouTube, 2 hrs; features: SS, ED, QA-2.
+- S16-I27: bb: gauge response to public billboard; models: person, face det., gaze, age, sex rec.; input: game show audience videos, 12 hours; features: SS, ED, QA-3, PB.
+- S16-I28: bike: find bike-rack occupancy on buses; models: object, text det./rec./trk.; input: traffic cameras, 1 week, 10 cameras; features: SS, ED, QA-4, PB.
+- S16-I29: amber: match vehicle to "Amber Alert" description; models: object det., car make+model rec., text det./rec.; input: dashcam videos from YouTube, 12 hours; features: SS, ED, QA-4, PB.
+- S16-I30: logo: audit corporate logo placement; models: person icon, pose, text, person det./rec.; input: NFL, NBA game videos, 24 hours; features: SS, ED, QA-5, PB.
+- S16-R59: Evaluation workloads play collected video in a loop to preserve temporal characteristics, and sample inter-arrival time between frames uniformly unless otherwise mentioned.
+- S16-X23: Clipper and TF Serving assume cluster scheduling and latency SLOs for DNN invocations are handled externally.
+- S16-D25: Batch-oblivious scheduler (baseline): greedily allocates to each model/SLO a share of the cluster proportional to its request rate and inversely proportional to its maximum single-node throughput, with the latency for a query split evenly across its stages.
+- S16-R62: Clipper baseline: when the batch-oblivious scheduler maps multiple models onto a Clipper GPU, one container per model is launched on the GPU, and Clipper's load balancer manages model replicas.
+- S16-R63: TF baseline: TF does not provide a frontend load balancer or allow the specification of latency SLOs per request, so the authors provide a dispatcher and pick the maximum batch size for each model such that its SLO is not violated.
+- S16-R64: Clipper's adaptive batching (grouping requests into batches on a single backend node, adapting the batch size dynamically) is retained in all experiments.
+- S16-D29: Scheduling (as distinct from adaptive batching): works at cluster-scale over a coarse epoch granularity and performs resource allocation; it determines how many replicas to use for each model, and which GPUs to place them on.
+- S16-C38: Game case study: 16-GPU cluster; 20 games; latency SLO 50ms; six numbers and one object icon recognized on each frame; request rates of frames follow the Zipf-0.9 distribution.
+- S16-I31: Game case study models: versions of LeNet specialized to the game's font and the number of digits to recognize numbers; ResNet-50 with its last layer specialized to recognize the icon; the query has only 1 stage and does not exercise query analysis (QA).
+- S16-C59: Game analysis: the two baselines (Clipper and TF Serving) are allowed to invoke just the ResNet model; their resulting throughput, which is the one reported, is better by over 4× than including LeNet.
+- S16-C39: Game analysis throughput (reqs/s), features disabled additively from left to right: TF serving 324; Clipper 440; Nexus 4120; -PB 3628; -SS 2489; -ED 2413; -OL 325.
+- S16-C40: Game analysis: Nexus increases throughput by 9.4 and 12.7× relative to Clipper and TF Serving; disabling OL gives an additional 7.4× throughput reduction; disabling ED gives a 3% reduction; the other techniques together give a 48% fall in throughput (from 4120 to 2143 req/s) when disabled.
+- S16-D26: OL: overlapped processing in the CPU and GPU.
+- S16-C41: Game analysis with Poisson instead of uniform frame inter-arrival: throughput drops by 8.5% when ED is disabled.
+- S16-C42: Game analysis: preprocessing times roughly 10ms; forwarding times roughly 6ms for ResNet-50 and under 0.1ms for LeNet; serializing preprocessing with GPU execution leaves roughly half the cycles of the GPU idle.
+- S16-X18: Game analysis: given the tight SLO (50ms) and the latency of preprocessing, batch sizes need to remain close to 1 to guarantee timely execution.
+- S16-R60: Overlapped preprocessing (OL) is critical in the tight-SLO/small model regime, and its importance is diminished with more relaxed SLOs and larger models.
+- S16-C43: Traffic case study: SSD, VGG-Face and GoogleNet-car on 20 long-running traffic streams; latency SLO 400ms; SSD runs for 47ms at batchsize 1; Googlenet runs for 4.2ms, compared to 6.2ms/0.1ms for gaming (largest/smallest model of the game case).
+- S16-C44: Traffic analysis throughput (reqs/s), non-rush-hour, features disabled additively from left to right: TF serving 227; Clipper 297; Nexus 534; -QA 433; -SS 337; -ED 326; -OL 216.
+- S16-C45: Traffic analysis: all techniques other than OL disabled together give a 39% performance drop (from 534 to 326 req/s); disabling OL gives a further 34% (from 326 to 216 req/s); disabling QA gives 19% (from 534 to 433 req/s).
+- S16-C46: Traffic analysis: QA allocates 345ms of the 400ms latency to object detection via SSD.
+- S16-C47: Traffic analysis throughput (reqs/s): rush hour: TF serving 146, Clipper 61, Nexus w/o QA 254, Nexus 264; non-rush hour: TF serving 227, Clipper 297, Nexus w/o QA 433, Nexus 534.
+- S16-C48: Nexus gain over TF Serving: 534/227 = 2.4× during non-rush hour; 264/146 = 1.8× during rush hour.
+- S16-C60: Long-running deployment: a cluster ranging from 16 to 100 GPUs on a commercial cloud, running all applications from Table 4 simultaneously for a period of several hours.
+- S16-C49: On 16 GTX 1080Ti GPUs with uniform arrivals, Nexus kept a bad rate of less than 1% and used 11.7 GPUs on average against a theoretical lower bound of 9.8 GPUs, i.e. 84% of GPU efficiency.
+- S16-X19: The bound on the optimal (smallest) number of GPUs for a session assumes that its model is fully (not just prefix) batchable, that its SLO allows it to run at the optimal batch size, and that it has enough requests coming in to be scheduled back-to-back on GPUs; real sessions often violate one or more of these assumptions and will have lower throughput.
+- S16-C50: Large-scale deployment: 100 K80s; Poisson arrival rates; game had 50 model sessions, traffic had 20.
+- S16-C51: In a 1000-sec window with 30s epochs, the request increase at around 326s was detected within 12s (this could have been as long as 30s); GPUs were deallocated at the 644s mark with a roughly 10s lag; latency SLOs were violated on 0.27% of requests on average.
+- S16-C61: 1000 sec window: workload about 5800-6000 reqs/s before 300s, about 6600-7300 reqs/s between 420s and 700s with spikes to the top of the plot (about 7400), about 6400 reqs/s after 750s; GPU cluster usage about 65-67% before 300s, about 82-86% between 360s and 644s, about 63-65% after 700s; bad rate mostly below 1% with short spikes, the highest above 10% (read from graph).
+- S16-X13: The sporadic high bad rate (>1%) is mainly due to scheduling reconfiguration triggered by workload changes.
+- S16-R61: The runtime minimizes interference between executing models by avoiding interleaving during their execution, and minimizes idling by overlapping pre/post-processing on CPU with model execution on the GPU and by not waiting for fixed target batch sizes to fill up before dispatch to the GPU.
+- S16-C52: Multiplexing 2 to 5 copies of the Inception model on a single GPU with a latency SLO of 100ms: Nexus achieves 1.4–2.1× throughput compared to TF serving, and 1.9–9.8× throughput compared to Clipper.
+- S16-D30: Nexus-parallel: a version of Nexus that issues models in parallel and does not control interference; it avoids idling but still suffers from interference.
+- S16-C62: Throughput (reqs/sec) at 2, 3, 4, 5 models with latency SLO 100ms: Nexus about 1280, 1195, 1125, 1115; Nexus-parallel about 1155, 925, 910, 855; TF serving about 700, 690, 675, 655; Clipper about 420, 450, 160, 150 (read from graph).
+- S16-C53: Throughput (reqs/sec) with 3 models at latency SLO 50, 100, 150, 200 ms: Nexus about 960, 1195, 1200, 1350; Nexus-parallel about 720, 925, 1050, 1050; TF serving about 465, 690, 735, 730; Clipper about 95, 450, 600, 570 (read from graph).
+- S16-C54: Prefix batching of 1 to 10 Resnet50 variants on a single GPU maintains up to 110% higher throughput; with prefix batch throughput goes from about 520 to about 490 reqs/sec, without it from about 530 to a low of about 185 at 8 models (read from graph).
+- S16-X24: Without prefix batching, the model variants have to execute on smaller "sub-batches" to satisfy their SLOs, yielding worse aggregate throughput.
+- S16-C55: GPU memory at 10 Resnet50 variants: 1 FC about 2000 MB; 2 FC about 2500 MB; 3 FC about 6100 MB; without prefix batch about 10600 MB at 7 variants (read from graph); k FC = k unshared fully connected layers.
+- S16-C56: Squishy scheduling test: 16 sessions on 8 GPUs; (a) Inception or (b) ResNet models with mixed SLOs from 50ms to 200ms; (c) Inception or (d) ResNet models with mixed request rates following Zipf-0.9; (e) 8 model architectures, each with two SLOs, 50ms and 100ms; gains up to 64% (varying request rates) and lowest 11% (varying request mixes).
+- S16-C57: Baseline throughput labels (relative throughput 1.00): Mix SLOs Inception 6736; Mix SLOs ResNet 3040; Mix rates Inception 3710; Mix rates ResNet 1271; Mix models & SLOs 4736.
+- S16-C63: Nexus throughput relative to baseline (baseline = 1.00): Mix SLOs Inception about 1.12; Mix SLOs ResNet about 1.24; Mix rates Inception about 1.55; Mix rates ResNet about 1.65; Mix models & SLOs about 1.15 (read from graph).
+- S16-C58: Two-stage query (SSD, then Inception γ times) on 8 GPUs, latency SLO 300ms to 500ms, γ = 0.1, 1, 10: the query analyzer achieves 13–55% higher throughput than the baseline that splits the latency SLO evenly.
+- S16-C64: Throughput (reqs/sec), baseline/Nexus at γ = 0.1, 1, 10: query latency SLO 300ms: about 255/310, 253/310, 135/210; 400ms: about 275/335, 272/335, 183/218; 500ms: about 306/348, 311/355, 167/232; γ = average number of Inception invocations per SSD invocation (read from graph).
+- S16-D31: Good rate: staying within latency constraints; Nexus achieves it over 99% of the time with 1.8-12.7× more throughput relative to state-of-the-art baselines.

@@ -1,0 +1,104 @@
+# pose-estimation-results-coco
+
+RTMPose step-by-step ablation, COCO, single-person and whole-body tables. Locators: `sources/<ID>.md`.
+
+## Ablation
+- S9-C20: Step "simcc baseline" (Training Techniques): COCO val2017 AP(%) = 70.7; FLOPs(G) = 3.11; Params(M) = 20.28
+- S9-C21: Step "simcc w/o deconv" (Training Techniques): COCO val2017 AP(%) = 69.7; FLOPs(G) = 1.89; Params(M) = 12.53
+- S9-C22: Step "udp pre-training" (Training Techniques): COCO val2017 AP(%) = 70.3; FLOPs(G) = 1.89; Params(M) = 12.53
+- S9-C23: Step "ema" (Training Techniques): COCO val2017 AP(%) = 70.4; FLOPs(G) = 1.89; Params(M) = 12.53
+- S9-C24: Step "flatcos. annealing" (Training Techniques): COCO val2017 AP(%) = 70.7; FLOPs(G) = 1.89; Params(M) = 12.53
+- S9-C25: Step "2-stage aug." (Training Techniques): COCO val2017 AP(%) = 71; FLOPs(G) = 1.89; Params(M) = 12.53
+- S9-C26: Step "no bn&bias decay" (Training Techniques): COCO val2017 AP(%) = 71.2; FLOPs(G) = 1.89; Params(M) = 12.53
+- S9-C27: Step "feat. dims up-arrow" (Module Design): COCO val2017 AP(%) = 71.4; FLOPs(G) = 1.90; Params(M) = 12.78
+- S9-C28: Step "gau" (Module Design): COCO val2017 AP(%) = 71.9; FLOPs(G) = 1.90; Params(M) = 12.96
+- S9-C29: Step "adamw(wd=0.05)" (Micro Design): COCO val2017 AP(%) = 72.2; FLOPs(G) = 1.90; Params(M) = 12.96
+- S9-C30: Step "softmax temp." (Micro Design): COCO val2017 AP(%) = 72.7; FLOPs(G) = 1.90; Params(M) = 12.96
+- S9-C31: Step "separate sigma" (Micro Design): COCO val2017 AP(%) = 72.8; FLOPs(G) = 1.90; Params(M) = 12.96
+- S9-C32: Step "kernel sz. -> 1" (Micro Design): COCO val2017 AP(%) = 72.8; FLOPs(G) = 1.90; Params(M) = 12.96
+- S9-C33: Step "kernel sz. -> 3" (Micro Design): COCO val2017 AP(%) = 73.2; FLOPs(G) = 1.90; Params(M) = 13.07
+- S9-C34: Step "kernel sz. -> 5" (Micro Design): COCO val2017 AP(%) = 73.2; FLOPs(G) = 1.91; Params(M) = 13.27
+- S9-C35: Step "kernel sz. -> 7" (Micro Design): COCO val2017 AP(%) = 73.3; FLOPs(G) = 1.93; Params(M) = 13.59
+- S9-C36: Step "kernel sz. -> 9" (Micro Design): COCO val2017 AP(%) = 73; FLOPs(G) = 1.95; Params(M) = 14.01
+- S9-C37: Step "270 epochs" (Micro Design): COCO val2017 AP(%) = 73.5; FLOPs(G) = 1.93; Params(M) = 13.59
+- S9-C38: Step "420 epochs" (Micro Design): COCO val2017 AP(%) = 73.7; FLOPs(G) = 1.93; Params(M) = 13.59
+- S9-C39: Step "combine aic&coco" (Micro Design): COCO val2017 AP(%) = 75.3; FLOPs(G) = 1.93; Params(M) = 13.59
+- S9-C46: Kernel Size 1x1: mAP = 72.8
+- S9-C47: Kernel Size 3x3: mAP = 73.2
+- S9-C48: Kernel Size 5x5: mAP = 73.2
+- S9-C49: Kernel Size 7x7: mAP = 73.3 (highlighted row)
+- S9-C50: Kernel Size 9x9: mAP = 73.0
+- S9-C51: 1/tau = 1: mAP = unstable; tau = softmax temperature of eq.5
+- S9-C52: 1/tau = 5: mAP = 73.1; tau = softmax temperature of eq.5
+- S9-C53: 1/tau = 10: mAP = 73.3 (highlighted row); tau = softmax temperature of eq.5
+- S9-C54: 1/tau = 15: mAP = 73.0; tau = softmax temperature of eq.5
+
+## COCO tables
+- S9-I11: All models are trained on 8 NVIDIA A100 GPUs.
+- S9-D07: AP: mean Average Precision, the measure used to evaluate model performance.
+- S9-C57: COCO standard split: train2017 = 118K images for training; val2017 = 5k images for validation.
+- S9-X06: Table 4 (COCO validation set) reports GFLOPs of the pose model only and ignores the detection model; flip test is not used.
+- S9-C58: PaddleDetection TinyPose, Backbone Wider NLiteHRNet, Detector YOLOv3, Det. Input Size 608x608, Pose Input Size 128x96: GFLOPs = 0.08; AP = 52.3; Extra Data = AIC(220K)+Internal(unknown)
+- S9-C59: PaddleDetection TinyPose, Backbone Wider NLiteHRNet, Detector YOLOv3, Det. Input Size 608x608, Pose Input Size 256x192: GFLOPs = 0.33; AP = 60.9; Extra Data = AIC(220K)+Internal(unknown)
+- S9-C60: PaddleDetection TinyPose, Backbone Wider NLiteHRNet, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 128x96: GFLOPs = 0.08; AP = 56.1; Extra Data = AIC(220K)+Internal(unknown)
+- S9-C61: PaddleDetection TinyPose, Backbone Wider NLiteHRNet, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 0.33; AP = 65.6; Extra Data = AIC(220K)+Internal(unknown)
+- S9-C62: PaddleDetection TinyPose, Backbone Wider NLiteHRNet, Detector PicoDet-s, Det. Input Size 320x320, Pose Input Size 128x96: GFLOPs = 0.08; AP = 48.4; Extra Data = AIC(220K)+Internal(unknown)
+- S9-C63: PaddleDetection TinyPose, Backbone Wider NLiteHRNet, Detector PicoDet-s, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 0.33; AP = 56.5; Extra Data = AIC(220K)+Internal(unknown)
+- S9-C64: AlphaPose FastPose, Backbone ResNet 50, Detector YOLOv3, Det. Input Size 608x608, Pose Input Size 256x192: GFLOPs = 5.91; AP = 71.2; Extra Data = -
+- S9-C65: AlphaPose FastPose(DUC), Backbone ResNet-50, Detector YOLOv3, Det. Input Size 608x608, Pose Input Size 256x192: GFLOPs = 9.71; AP = 71.7; Extra Data = -
+- S9-C66: AlphaPose FastPose(DUC), Backbone ResNet-152, Detector YOLOv3, Det. Input Size 608x608, Pose Input Size 256x192: GFLOPs = 15.99; AP = 72.6; Extra Data = -
+- S9-C67: AlphaPose FastPose, Backbone ResNet 50, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 5.91; AP = 69.7; Extra Data = -
+- S9-C68: AlphaPose FastPose(DUC), Backbone ResNet-50, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 9.71; AP = 70.3; Extra Data = -
+- S9-C69: AlphaPose FastPose(DUC), Backbone ResNet-152, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 15.99; AP = 71.3; Extra Data = -
+- S9-C70: MMPose RTMPose-t, Backbone CSPNeXt-t, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 0.36; AP = 65.8; Extra Data = -
+- S9-C71: MMPose RTMPose-s, Backbone CSPNeXt-s, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 0.68; AP = 69.6; Extra Data = -
+- S9-C72: MMPose RTMPose-m, Backbone CSPNeXt-m, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 1.93; AP = 73.6; Extra Data = -
+- S9-C73: MMPose RTMPose-l, Backbone CSPNeXt-l, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 4.16; AP = 74.8; Extra Data = -
+- S9-C74: MMPose RTMPose-t, Backbone CSPNeXt-t, Detector YOLOv3, Det. Input Size 608x608, Pose Input Size 256x192: GFLOPs = 0.36; AP = 66.0; Extra Data = AIC(220K)
+- S9-C75: MMPose RTMPose-s, Backbone CSPNeXt-s, Detector YOLOv3, Det. Input Size 608x608, Pose Input Size 256x192: GFLOPs = 0.68; AP = 70.3; Extra Data = AIC(220K)
+- S9-C76: MMPose RTMPose-m, Backbone CSPNeXt-m, Detector YOLOv3, Det. Input Size 608x608, Pose Input Size 256x192: GFLOPs = 1.93; AP = 74.7; Extra Data = AIC(220K)
+- S9-C77: MMPose RTMPose-l, Backbone CSPNeXt-l, Detector YOLOv3, Det. Input Size 608x608, Pose Input Size 256x192: GFLOPs = 4.16; AP = 75.7; Extra Data = AIC(220K)
+- S9-C78: MMPose RTMPose-t, Backbone CSPNeXt-t, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 0.36; AP = 67.1; Extra Data = AIC(220K)
+- S9-C79: MMPose RTMPose-s, Backbone CSPNeXt-s, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 0.68; AP = 71.1; Extra Data = AIC(220K)
+- S9-C80: MMPose RTMPose-m, Backbone CSPNeXt-m, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 1.93; AP = 75.3; Extra Data = AIC(220K)
+- S9-C81: MMPose RTMPose-l, Backbone CSPNeXt-l, Detector Faster-RCNN, Det. Input Size N/A, Pose Input Size 256x192: GFLOPs = 4.16; AP = 76.3; Extra Data = AIC(220K)
+- S9-C82: MMPose RTMPose-t, Backbone CSPNeXt-t, Detector PicoDet-s, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 0.36; AP = 64.3; Extra Data = AIC(220K)
+- S9-C83: MMPose RTMPose-s, Backbone CSPNeXt-s, Detector PicoDet-s, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 0.68; AP = 68.8; Extra Data = AIC(220K)
+- S9-C84: MMPose RTMPose-m, Backbone CSPNeXt-m, Detector PicoDet-s, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 1.93; AP = 73.2; Extra Data = AIC(220K)
+- S9-C85: MMPose RTMPose-l, Backbone CSPNeXt-l, Detector PicoDet-s, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 4.16; AP = 74.2; Extra Data = AIC(220K)
+- S9-C86: MMPose RTMPose-t, Backbone CSPNeXt-t, Detector RTMDet-nano, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 0.36; AP = 64.4; Extra Data = AIC(220K)
+- S9-C87: MMPose RTMPose-s, Backbone CSPNeXt-s, Detector RTMDet-nano, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 0.68; AP = 68.5; Extra Data = AIC(220K)
+- S9-C88: MMPose RTMPose-m, Backbone CSPNeXt-m, Detector RTMDet-nano, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 1.93; AP = 73.2; Extra Data = AIC(220K)
+- S9-C89: MMPose RTMPose-l, Backbone CSPNeXt-l, Detector RTMDet-nano, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 4.16; AP = 74.2; Extra Data = AIC(220K)
+- S9-C90: MMPose RTMPose-m, Backbone CSPNeXt-m, Detector RTMDet-m, Det. Input Size 640x640, Pose Input Size 256x192: GFLOPs = 1.93; AP = 75.7; Extra Data = AIC(220K)
+- S9-C91: MMPose RTMPose-l, Backbone CSPNeXt-l, Detector RTMDet-m, Det. Input Size 640x640, Pose Input Size 256x192: GFLOPs = 4.16; AP = 76.6; Extra Data = AIC(220K)
+- S9-D08: COCO-SinglePerson: a dataset of 1045 single-person images from the COCO val2017 set.
+- S9-I12: MoveNet evaluation protocol: the coarse pose prediction of the first inference is used to crop the input image, then a second inference is performed.
+- S9-X07: Table 5 (COCO-SinglePerson validation set) sums GFLOPs of detection and pose for top-down methods; "*" denotes double inference; flip test is not used.
+- S9-C92: MediaPipe BlazePose-Lite, Backbone BlazePose, Detector N/A, Det. Input Size 256x256, Pose Input Size N/A: GFLOPs = N/A; AP = 29.3; Extra Data = Internal(85K)
+- S9-C93: MediaPipe BlazePose-Full, Backbone BlazePose, Detector N/A, Det. Input Size 256x256, Pose Input Size N/A: GFLOPs = N/A; AP = 35.4; Extra Data = Internal(85K)
+- S9-C94: MoveNet Lightning, Backbone MobileNetv2, Detector N/A, Det. Input Size 192x192, Pose Input Size N/A: GFLOPs = 0.54; AP = 53.6*; Extra Data = Internal(23.5K)
+- S9-C95: MoveNet Thunder, Backbone MobileNetv2 depthx1.75, Detector N/A, Det. Input Size 256x256, Pose Input Size N/A: GFLOPs = 2.44; AP = 64.8*; Extra Data = Internal(23.5K)
+- S9-C96: PaddleDetection TinyPose, Backbone Wider NLiteHRNet, Detector PicoDet-s, Det. Input Size 320x320, Pose Input Size 128x96: GFLOPs = 0.55; AP = 58.6; Extra Data = AIC(220K)+Internal(unknown)
+- S9-C97: PaddleDetection TinyPose, Backbone Wider NLiteHRNet, Detector PicoDet-s, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 0.80; AP = 69.4; Extra Data = AIC(220K)+Internal(unknown)
+- S9-C98: MMPose RTMPose-t, Backbone CSPNeXt-t, Detector RTMDet-nano, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 0.67; AP = 72.1; Extra Data = AIC(220K)
+- S9-C99: MMPose RTMPose-s, Backbone CSPNeXt-s, Detector RTMDet-nano, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 0.91; AP = 77.1; Extra Data = AIC(220K)
+- S9-C100: MMPose RTMPose-m, Backbone CSPNeXt-m, Detector RTMDet-nano, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 2.23; AP = 82.4; Extra Data = AIC(220K)
+- S9-C101: MMPose RTMPose-l, Backbone CSPNeXt-l, Detector RTMDet-nano, Det. Input Size 320x320, Pose Input Size 256x192: GFLOPs = 4.47; AP = 83.5; Extra Data = AIC(220K)
+- S9-X08: Table 6 (COCO-WholeBody V1.0) reports input size and GFLOPs of pose models only in top-down approaches; "*" = pre-trained on AIC+COCO; "†" = multi-scale testing; flip test is used.
+- S9-C102: Whole-body SN†, Input Size N/A, GFLOPs = 272.3: whole-body AP = 32.7, AR = 45.6; body AP = 42.7, AR = 58.3; foot AP = 9.9, AR = 36.9; face AP = 64.9, AR = 69.7; hand AP = 40.8, AR = 58.0
+- S9-C103: Whole-body OpenPose, Input Size N/A, GFLOPs = 451.1: whole-body AP = 44.2, AR = 52.3; body AP = 56.3, AR = 61.2; foot AP = 53.2, AR = 64.5; face AP = 76.5, AR = 84.0; hand AP = 38.6, AR = 43.3
+- S9-C104: Bottom-up PAF†, Input Size 512x512, GFLOPs = 329.1: whole-body AP = 29.5, AR = 40.5; body AP = 38.1, AR = 52.6; foot AP = 5.3, AR = 27.8; face AP = 65.6, AR = 70.1; hand AP = 35.9, AR = 52.8
+- S9-C105: Bottom-up AE, Input Size 512x512, GFLOPs = 212.4: whole-body AP = 44.0, AR = 54.5; body AP = 58.0, AR = 66.1; foot AP = 57.7, AR = 72.5; face AP = 58.8, AR = 65.4; hand AP = 48.1, AR = 57.4
+- S9-C106: Top-down DeepPose, Input Size 384x288, GFLOPs = 17.3: whole-body AP = 33.5, AR = 48.4; body AP = 44.4, AR = 56.8; foot AP = 36.8, AR = 53.7; face AP = 49.3, AR = 66.3; hand AP = 23.5, AR = 41.0
+- S9-C107: Top-down SimpleBaseline, Input Size 384x288, GFLOPs = 20.4: whole-body AP = 57.3, AR = 67.1; body AP = 66.6, AR = 74.7; foot AP = 63.5, AR = 76.3; face AP = 73.2, AR = 81.2; hand AP = 53.7, AR = 64.7
+- S9-C108: Top-down HRNet, Input Size 384x288, GFLOPs = 16.0: whole-body AP = 58.6, AR = 67.4; body AP = 70.1, AR = 77.3; foot AP = 58.6, AR = 69.2; face AP = 72.7, AR = 78.3; hand AP = 51.6, AR = 60.4
+- S9-C109: Top-down PVT, Input Size 384x288, GFLOPs = 19.7: whole-body AP = 58.9, AR = 68.9; body AP = 67.3, AR = 76.1; foot AP = 66.0, AR = 79.4; face AP = 74.5, AR = 82.2; hand AP = 54.5, AR = 65.4
+- S9-C110: Top-down FastPose50-dcn-si, Input Size 256x192, GFLOPs = 6.1: whole-body AP = 59.2, AR = 66.5; body AP = 70.6, AR = 75.6; foot AP = 70.2, AR = 77.5; face AP = 77.5, AR = 82.5; hand AP = 45.7, AR = 53.9
+- S9-C111: Top-down ZoomNet, Input Size 384x288, GFLOPs = 28.5: whole-body AP = 63.0, AR = 74.2; body AP = 74.5, AR = 81.0; foot AP = 60.9, AR = 70.8; face AP = 88.0, AR = 92.4; hand AP = 57.9, AR = 73.4
+- S9-C112: Top-down ZoomNAS, Input Size 384x288, GFLOPs = 18.0: whole-body AP = 65.4, AR = 74.4; body AP = 74.0, AR = 80.7; foot AP = 61.7, AR = 71.8; face AP = 88.9, AR = 93.0; hand AP = 62.5, AR = 74.0
+- S9-C113: Top-down RTMPose-m*, Input Size 256x192, GFLOPs = 2.2: whole-body AP = 58.2, AR = 67.4; body AP = 67.3, AR = 75.0; foot AP = 61.5, AR = 75.2; face AP = 81.3, AR = 87.1; hand AP = 47.5, AR = 58.9
+- S9-C114: Top-down RTMPose-l*, Input Size 256x192, GFLOPs = 4.5: whole-body AP = 61.1, AR = 70.0; body AP = 69.5, AR = 76.9; foot AP = 65.8, AR = 78.5; face AP = 83.3, AR = 88.7; hand AP = 51.9, AR = 62.8
+- S9-C115: Top-down RTMPose-l*, Input Size 384x288, GFLOPs = 10.1: whole-body AP = 64.8, AR = 73.0; body AP = 71.2, AR = 78.1; foot AP = 69.3, AR = 81.1; face AP = 88.2, AR = 91.9; hand AP = 57.9, AR = 67.7
+- S9-C116: Top-down RTMPose-x, Input Size 384x288, GFLOPs = 18.1: whole-body AP = 65.2, AR = 73.2; body AP = 71.2, AR = 78.0; foot AP = 68.1, AR = 80.4; face AP = 89.0, AR = 92.2; hand AP = 59.3, AR = 68.7
+- S9-C117: Top-down RTMPose-x*, Input Size 384x288, GFLOPs = 18.1: whole-body AP = 65.3, AR = 73.3; body AP = 71.4, AR = 78.4; foot AP = 69.2, AR = 81.0; face AP = 88.9, AR = 92.3; hand AP = 59.0, AR = 68.5
