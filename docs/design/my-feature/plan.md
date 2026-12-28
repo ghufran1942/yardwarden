@@ -202,7 +202,8 @@
 | Z09 | guardrails | Create the web package with its lint rules | R-652 | web/package.json, web/package-lock.json, web/tsconfig.json, web/eslint.config.js, web/vite.config.ts, web/.prettierrc, web/index.html, web/src/main.tsx, ci/check.sh | ci/check.sh | - | `npm --prefix web run check` |
 | Z10 | guardrails | Create the worker package with its lint rules | R-652 | worker/pyproject.toml, worker/uv.lock, worker/src/yw_worker/__init__.py, worker/tests/test_version.py, ci/check.sh | ci/check.sh | - | `uv run --project worker --frozen pytest worker/tests` |
 | Z11 | guardrails | Add the dependency direction test | R-651 | Cargo.toml, Cargo.lock, tools/archtest/Cargo.toml, tools/archtest/src/lib.rs, tools/archtest/tests/deps.rs | Cargo.toml | - | `cargo test -p yw-archtest --test deps --locked` |
-| Z12 | guardrails | Add the source scan tests | - | tools/archtest/src/scan.rs, tools/archtest/src/lib.rs, tools/archtest/tests/pure.rs, tools/archtest/tests/names.rs, tools/archtest/tests/secrets.rs, tools/archtest/tests/edges.rs | tools/archtest/Cargo.toml | - | `cargo test -p yw-archtest --locked` |
+| Z12 | guardrails | Add the source scan with the tests of G-10, G-12 | - | tools/archtest/src/scan.rs, tools/archtest/src/lib.rs, tools/archtest/tests/secrets.rs, tools/archtest/tests/edges.rs | tools/archtest/Cargo.toml | - | `cargo test -p yw-archtest --locked` |
+| Z30 | guardrails | Add the source scan tests of G-08, G-09 | - | tools/archtest/tests/pure.rs, tools/archtest/tests/names.rs | tools/archtest/src/scan.rs, tools/archtest/src/lib.rs | - | `cargo test -p yw-archtest --test pure --test names --locked` |
 | Z20 | guardrails | Complete the project guide | - | CLAUDE.md | ci/check.sh | - | `bash ci/check.sh t0` |
 | Z13 | guardrails | Add the repository file test | R-652, R-653, R-650 | tools/archtest/tests/repo.rs, THIRD-PARTY-NOTICES.md | tools/archtest/src/lib.rs | - | `cargo test -p yw-archtest --test repo --locked` |
 | Z14 | guardrails | Add the required test list | - | tools/archtest/required-tests.toml, tools/archtest/tests/required.rs | tools/archtest/src/lib.rs | - | `cargo test -p yw-archtest --test required --locked` |
@@ -553,7 +554,7 @@
 ```
 Wave | Chains that can run together
 --- | ---
-1 | guardrails (29)
+1 | guardrails (30)
 2 | skeleton (24)
 3 | types (4), rules-track (3), rules-level (2), worker-base (4), framebus-tcp (1)
 4 | rules-fence (2), rules-peek (2), families-post (3), kit-bus (5), kit-run (4), kit-data (4), store-config (3), store-media (3), store-users (3), store-alerts (1), store-models (3), store-enrich (3), rules-routine (2)
@@ -567,8 +568,8 @@ Wave | Chains that can run together
 12 | cluster-tests (1)
 13 | release (1)
 
-138 chains, 363 steps. Widest wave: 25 chains. Longest chain: 29 steps.
-Critical path: 92 of 363 steps.
+138 chains, 364 steps. Widest wave: 25 chains. Longest chain: 30 steps.
+Critical path: 93 of 364 steps.
 ```
 
 ## Open questions
