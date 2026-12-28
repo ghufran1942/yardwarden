@@ -5,6 +5,7 @@ members = [
   "crates/rules",
   "crates/families",
   "crates/adapter-api",
+  "crates/adapters/*",
   "crates/kit",
   "crates/framebus",
   "crates/store",
@@ -23,6 +24,8 @@ yw-types = { path = "crates/types" }
 yw-rules = { path = "crates/rules" }
 yw-families = { path = "crates/families" }
 yw-adapter-api = { path = "crates/adapter-api" }
+yw-adapter-cpu = { path = "crates/adapters/cpu" }
+yw-adapter-nvidia = { path = "crates/adapters/nvidia" }
 yw-kit = { path = "crates/kit" }
 yw-framebus = { path = "crates/framebus" }
 yw-store = { path = "crates/store" }
@@ -31,6 +34,8 @@ yw-store = { path = "crates/store" }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
 clap = { version = "4", features = ["derive"] }
+# The adapter loads libonnxruntime at run time (D-4, ST-20); no download.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "std", "tracing"] }
 proptest = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
