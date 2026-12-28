@@ -1,0 +1,30 @@
+[package]
+name = "yw-models"
+description = "Model service: catalog, labels and jobs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum = { workspace = true, features = ["multipart"] }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "signal", "sync", "time"] }
+tracing = "0.1"
+yw-adapter-api.workspace = true
+yw-families.workspace = true
+yw-kit.workspace = true
+yw-store.workspace = true
+yw-types.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

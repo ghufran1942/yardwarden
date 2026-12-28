@@ -6,6 +6,7 @@ members = [
   "crates/families",
   "crates/adapter-api",
   "crates/adapters/*",
+  "crates/agent",
   "crates/kit",
   "crates/framebus",
   "crates/store",
