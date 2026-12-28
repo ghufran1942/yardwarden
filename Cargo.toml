@@ -4,6 +4,10 @@ members = [
   "crates/types",
   "crates/rules",
   "crates/families",
+  "crates/adapter-api",
+  "crates/kit",
+  "crates/framebus",
+  "crates/store",
   "tools/ruletest",
 ]
 
@@ -17,6 +21,11 @@ publish = false
 [workspace.dependencies]
 yw-types = { path = "crates/types" }
 yw-rules = { path = "crates/rules" }
+yw-families = { path = "crates/families" }
+yw-adapter-api = { path = "crates/adapter-api" }
+yw-kit = { path = "crates/kit" }
+yw-framebus = { path = "crates/framebus" }
+yw-store = { path = "crates/store" }
 
 # No default feature of chrono reads the clock in the pure crates (ST-21).
 chrono = { version = "0.4", default-features = false, features = ["std"] }
@@ -28,6 +37,7 @@ serde_json = "1"
 sha2 = "0.11"
 tempfile = "3"
 thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 # v8 builds an ID from given bytes (D-8); no feature here uses randomness.
 uuid = { version = "1", features = ["serde", "v8"] }
 

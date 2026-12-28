@@ -1,0 +1,62 @@
+[package]
+name = "yw-framebus"
+description = "Shared memory ring and frame transports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# A copy of the workspace lint tables; only unsafe_code differs (ST-05).
+[lints.rust]
+missing_docs = "warn"
+unsafe_code = "allow"
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+
+# ST-02: the only lints of `pedantic` that are off.
+missing_errors_doc = "allow"
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+
+# ST-03
+expect_used = "warn"
+indexing_slicing = "warn"
+panic = "warn"
+todo = "warn"
+unimplemented = "warn"
+unwrap_used = "warn"
+# ST-04
+let_underscore_future = "warn"
+let_underscore_must_use = "warn"
+# ST-06
+undocumented_unsafe_blocks = "warn"
+# ST-07
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+cast_precision_loss = "warn"
+cast_sign_loss = "warn"
+# ST-24
+fn_params_excessive_bools = "warn"
+struct_excessive_bools = "warn"
+# ST-25; needless_collect is not in `all` or `pedantic`.
+needless_collect = "warn"
+# ST-31
+dbg_macro = "warn"
+print_stderr = "warn"
+print_stdout = "warn"
+
+[dependencies]
+memmap2 = "0.9"
+rustix = { version = "1", features = ["fs", "net", "shm"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "net", "sync"] }
+yw-types.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
