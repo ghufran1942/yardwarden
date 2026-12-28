@@ -1,5 +1,7 @@
 //! Shared code of the architecture tests. The tests are in `tests/`.
 
+pub mod scan;
+
 use std::{
     env,
     error::Error,
