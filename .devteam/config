@@ -23,7 +23,9 @@ T1_BUDGET=600
 # BUILD_ENV='RUSTC_WRAPPER=sccache
 # CARGO_INCREMENTAL=0
 # CARGO_TARGET_DIR=$DEVTEAM_CACHE/target-$DEVTEAM_SLOT'
-BUILD_ENV='CARGO_TARGET_DIR=$DEVTEAM_CACHE/target-$DEVTEAM_SLOT'
+# YW_TOOLS: the test programs of ci/tools.lock (G-17). `bash ci/tools.sh` gets them.
+BUILD_ENV='CARGO_TARGET_DIR=$DEVTEAM_CACHE/target-$DEVTEAM_SLOT
+YW_TOOLS=$DEVTEAM_CACHE/tools'
 # Retry a failing check once; a pass on retry is logged as flaky.
 FLAKY_RETRY=1
 # Extended regex naming a failure line in check output. Unset: a generic default.

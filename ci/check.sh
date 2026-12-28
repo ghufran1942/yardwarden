@@ -148,8 +148,13 @@ for name in sorted(selected):
 
 check_rust() { # <t0|t1>
   [ -f Cargo.toml ] || return 0
-  local selection kind name
+  local selection kind name tools_env
   local tests=() docs=()
+  # The paths of the test programs (G-17). CI does not apply BUILD_ENV.
+  if [ -f ci/tools.sh ]; then
+    tools_env=$(bash ci/tools.sh --env)
+    eval "$tools_env"
+  fi
   cargo fmt --all --check
   selection=$(select_crates "$1")
   while read -r kind name; do
