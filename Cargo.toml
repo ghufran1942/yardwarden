@@ -41,9 +41,8 @@ yw-store = { path = "crates/store" }
 axum = "0.8"
 reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "rustls", "stream"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
-# No default feature of chrono reads the clock in the pure crates (ST-21).
-chrono = { version = "0.4", default-features = false, features = ["std"] }
-chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
+# Without `std`, jiff cannot read the clock in the pure crates (ST-21).
+jiff = { version = "1.1", default-features = false, features = ["alloc", "tzdb-bundle-always"] }
 clap = { version = "4", features = ["derive"] }
 # The adapter loads libonnxruntime at run time (D-4, ST-20); no download.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["load-dynamic", "std", "tracing"] }
