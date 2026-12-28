@@ -9,6 +9,7 @@ members = [
   "crates/kit",
   "crates/framebus",
   "crates/store",
+  "services/*",
   "tools/ruletest",
 ]
 
@@ -26,10 +27,20 @@ yw-families = { path = "crates/families" }
 yw-adapter-api = { path = "crates/adapter-api" }
 yw-adapter-cpu = { path = "crates/adapters/cpu" }
 yw-adapter-nvidia = { path = "crates/adapters/nvidia" }
+yw-adapter-amd = { path = "crates/adapters/amd" }
+yw-adapter-apple = { path = "crates/adapters/apple" }
+yw-adapter-coral = { path = "crates/adapters/coral" }
+yw-adapter-hailo = { path = "crates/adapters/hailo" }
+yw-adapter-intel = { path = "crates/adapters/intel" }
+yw-adapter-jetson = { path = "crates/adapters/jetson" }
+yw-adapter-rockchip = { path = "crates/adapters/rockchip" }
 yw-kit = { path = "crates/kit" }
 yw-framebus = { path = "crates/framebus" }
 yw-store = { path = "crates/store" }
 
+axum = "0.8"
+reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "rustls", "stream"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 # No default feature of chrono reads the clock in the pure crates (ST-21).
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 chrono-tz = { version = "0.10", default-features = false, features = ["std"] }
