@@ -9,6 +9,8 @@ Each definition cites a digest item (`docs/reference/digest/`). S1 terms are pro
 - **First user**: a homelab owner who has RTSP cameras and can run Docker. (S1-D02)
 - **Hardware independent**: the same features and the same results on each device; it does not mean the same speed. (S1-D06)
 - **Learned routine**: events that repeat, such as a mail carrier at noon, for which the platform suggests fewer alerts. (S1-D08)
+- **Privacy mask**: an area of the camera image that detection ignores and that the web pages cover; the recording still shows it. (decision D4)
+- **Saved event**: an event that the user marked to keep; it has no end date. (decisions D10, D11)
 - **The hub**: the five services of the hub group (Web and API, Coordinator, Alert service, Playback service, Model service). (S1-D03)
 - **Witness**: the witness only votes; it can be a small computer, or a NAS that can run containers. (S1-D04)
 - **Yardwarden**: a platform that watches live camera video at home and warns the user when a person approaches the door, enters the fenced area, or looks into a window; it is open source, runs on the user's own hardware, and can learn from the user's own cameras. (S1-D01)
