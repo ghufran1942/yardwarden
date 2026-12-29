@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Checks of the repository. Usage: bash ci/check.sh <files|t0|t1>
 #   files  each file has a check, no conflict markers, settings files parse,
-#          shell scripts pass shellcheck and shfmt, workflow files pass actionlint
+#          shell scripts pass shellcheck and shfmt, workflow files pass actionlint,
+#          the release gate passes its self-test (G-32)
 #   t0     files, then the Rust crates of $DEVTEAM_CHANGED, the crates that
 #          depend on them and the archtest; then web/ with the tests related to
 #          the changed files; then all of worker/ when it changed. Without
@@ -142,6 +143,12 @@ check_files() {
     tool shellcheck "$shellcheck_image" "${shell[@]}" || fail "shellcheck"
     tool shfmt "$shfmt_image" -d -i 2 "${shell[@]}" || fail "shfmt"
   fi
+  # The pass line also shows an "exit 0" before the end of the self-test.
+  local out
+  out=$(bash ci/release-check.sh --self-test) || fail "self-test of ci/release-check.sh"
+  printf '%s\n' "$out"
+  grep -qxF 'release-check: self-test PASS' <<<"$out" ||
+    fail "no pass line from the self-test of ci/release-check.sh"
   [ "$rc" -eq 0 ] || exit 1
   echo "files: PASS"
 }
