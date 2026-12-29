@@ -97,3 +97,7 @@ This lock file includes the optional extra `train`. A default install does not h
 | MPL-2.0 | certifi, pathspec |
 | MPL-2.0 AND MIT | tqdm |
 | PSF-2.0 | aiohappyeyeballs, defusedxml, typing-extensions |
+
+`cuda-toolkit` states no licence and contains no program. The project does not distribute it or the NVIDIA packages; only the extra `train` installs them.
+
+The wheels of `faster-coco-eval` and `torch-hungarian` state no licence. Both repositories have Apache-2.0.

@@ -44,9 +44,11 @@ target-version = "py312"
 select = ["E", "F", "W", "I", "N", "D", "B", "UP", "S", "ANN", "BLE", "TRY", "PERF", "T20", "TID251"]
 
 # ST-43: a pickle file can run code. The pinned ruff has no rule S614 (G-C12).
+# ST-62: GHSA-rr9w-vmjp-9cg9, which ci/audit.sh permits (G-B16).
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "torch.load".msg = "a pickle file can run code (ST-43)"
 "torch.serialization.load".msg = "a pickle file can run code (ST-43)"
+"PIL.ImageMath".msg = "a crafted image can stop the process (ST-62)"
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"
