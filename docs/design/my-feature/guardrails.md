@@ -1,10 +1,10 @@
 # Guardrails: my-feature
 
-Tools: cargo, rustfmt, clippy, cargo-nextest, cargo-deny, cargo-llvm-cov, cargo-mutants, `tools/archtest` (Rust, `cargo metadata` and source scan), npm, tsc, eslint, prettier, Vitest, Playwright, Stryker, uv, ruff, mypy, pytest, mutmut, pip-audit, shellcheck, shfmt, actionlint, gitleaks.
+Tools: cargo, rustfmt, clippy, cargo-nextest, cargo-deny, cargo-llvm-cov, cargo-mutants, `tools/archtest` (Rust, `cargo metadata` and source scan), npm, tsc, eslint, prettier, Vitest, Playwright, Stryker, uv, ruff, mypy, pytest, mutmut, pip-audit, sccache, shellcheck, shfmt, actionlint, gitleaks.
 
 `ci/check.sh` runs T0 and T1. T0 maps `$DEVTEAM_CHANGED` to crates, `web/` and `worker/`, adds the crates that depend on them, and always runs the archtest. A change of a root manifest, a lock file or `ci/` runs the full set.
 
-"Required test" is an archtest over `tools/archtest/required-tests.toml`: when the named source file has code, the named test file must exist and must not be empty. The test itself is written in the chain that writes the source.
+"Required test" is an archtest over `tools/archtest/required-tests.toml`: when the named source file has code, the named test file must exist and must not be empty. The test itself is written in the chain that writes the source. A source in the list is a file that comes with its test: the first step of a service and W02 write an empty function in each module (D-42), so a module is not a correct source.
 
 ## Table
 
@@ -13,37 +13,39 @@ Tools: cargo, rustfmt, clippy, cargo-nextest, cargo-deny, cargo-llvm-cov, cargo-
 | G-01 | No file is without a check; no conflict marker; settings files parse (CLAUDE.md) | T0 | `ci/check.sh files` | no |
 | G-02 | ST-01, ST-02, ST-03, ST-04, ST-05, ST-06, ST-07, ST-08, ST-24, ST-25, ST-31, ST-58 for Rust | T0 | rustfmt; clippy with the workspace lint table and `clippy.toml`; archtest `lints` compares the copies of both | no |
 | G-03 | ST-17 bound parameters | T0 | clippy `disallowed_macros`, `disallowed_methods`, `disallowed_types` in `crates/store/clippy.toml` | no |
-| G-04 | ST-09, ST-10, ST-31, ST-43 for Python | T0 | ruff; mypy `--strict` | no |
-| G-05 | ST-11, ST-12, ST-13, ST-31, ST-53, ST-54 for TypeScript | T0 | tsc; eslint; prettier | no |
+| G-04 | ST-09, ST-10, ST-31, ST-43, ST-62 for Python | T0 | ruff; mypy `--strict` | no |
+| G-05 | ST-11, ST-12, ST-13, ST-31, ST-53, ST-54 for TypeScript | T0 | tsc for the pages and for `web/src/sw/`; eslint; prettier | no |
 | G-06 | ST-14 shell rules, ST-60 workflow files | T0 | shellcheck; shfmt; actionlint from `ci/tools.lock`, in `ci/check.sh files` | no |
 | G-07 | ST-18, ST-20, ST-52 dependency directions (R-651) | T0 | archtest `deps` | no |
-| G-08 | ST-21, ST-22, ST-41 pure modules | T0 | archtest `pure` | no |
+| G-08 | ST-21, ST-22, ST-41 pure modules | T0 | archtest `pure`; archtest `deps` finds no feature `std` of `jiff` in the resolved features | no |
 | G-09 | ST-19, ST-38, ST-61 names, time types and SHA-1 | T0 | archtest `names` | no |
 | G-10 | ST-29 secret types | T0 | archtest `secrets` | no |
 | G-11 | ST-15, ST-46, ST-47, ST-56 repository files (R-652, R-653) | T0 | archtest `repo` | no |
-| G-12 | ST-50, ST-51 outbound modules and sleeps | T0 | archtest `edges` | no |
-| G-13 | ST-16, ST-30, ST-32, ST-33, ST-34, ST-43, ST-49, ST-54, ST-57 have their tests | T0 | archtest `required-tests` | no |
+| G-12 | ST-50, ST-51 outbound modules and sleeps | T0 | archtest `edges`, with the HTTP, mail and WebSocket client crates of ST-50 | no |
+| G-13 | ST-16, ST-30, ST-32, ST-33, ST-34, ST-43, ST-49, ST-54, ST-57 have their tests | T0 | archtest `required-tests`. ST-30: twelve files `log_marker.rs`; the source is the other test file of the same step (G-B17). ST-33: the source is `docs/api/<group>.json`. ST-54: a line for each page | no |
 | G-14 | One step, one commit, inside its Files, below 400 lines (CLAUDE.md) | T0 | `step.sh verify` of the devteam plugin | yes |
 | G-15 | Tests of the changed units pass | T0 | `ci/check.sh t0` with cargo-nextest, Vitest, pytest | no |
 | G-16 | All tests of the three languages, the pipeline test and all builds pass | T1 | `ci/check.sh t1` | no |
-| G-17 | Test programs have fixed versions and SHA-256 values | T1 | `ci/tools.sh` and `ci/tools.lock` for FFmpeg, go2rtc, ONNX Runtime, Mosquitto, actionlint. `YW_TOOLS` in `BUILD_ENV` and `ci/tools.sh --env` in `ci/check.sh` give the paths. Each CI job that runs T0 or T1 runs `bash ci/tools.sh` first, with a cache keyed on the hash of `ci/tools.lock` | no |
+| G-17 | Test programs have fixed versions and SHA-256 values | T1 | `ci/tools.sh` and `ci/tools.lock` for FFmpeg, go2rtc, ONNX Runtime, Mosquitto, actionlint. `YW_TOOLS` in `BUILD_ENV` and `ci/tools.sh --env` in `ci/check.sh` give the paths. Each CI job that runs T0 or T1 runs `bash ci/tools.sh` first, with a cache keyed on the hash of `ci/tools.lock`. CI uses Node 22.16.0 | no |
 | G-18 | Lock files do not count as changed lines | T0 | `.gitattributes` with `-diff` for lock files and `docs/api/*.json` | no |
-| G-19 | ST-42, ST-44, ST-45 dependencies and licences (R-650, R-656) | T2 | cargo-deny, with `sha1` permitted only below `yw-stream`, `axum`, `tungstenite` and `sqlx-mysql` (`wrappers`); license-checker-rseidelsohn; npm audit; pip-licenses; pip-audit | no |
+| G-19 | ST-42, ST-44, ST-45 dependencies and licences (R-650, R-656, R-657) | T2 | cargo-deny, with `sha1` permitted only below `yw-stream`, `axum`, `tungstenite` and `sqlx-mysql` (`wrappers`); license-checker-rseidelsohn; npm audit; `ci/audit.sh` reads the licence file of each wheel in `worker/uv.lock`, with the extra `train`, and has the 16 permitted names and the one permitted advisory; pip-audit on the exported lock file | no |
 | G-20 | No secret in the history | T2 | gitleaks | yes |
 | G-21 | Each step commit passes T0 (CLAUDE.md) | T2 | job `steps` in `ci.yml` | yes |
 | G-22 | ST-16 on PostgreSQL (R-151) | T2 | store tests with a PostgreSQL service container | no |
 | G-23 | Line coverage: 90% in the pure crates, 75% in all other code | T2 | cargo-llvm-cov; Vitest coverage; pytest-cov. The CI job adds the component `llvm-tools`; `ci/coverage.sh` stops and prints `rustup component add llvm-tools` when it is absent | no |
-| G-24 | Tests find changed code: 70% of the mutants in changed files are found | T2 | cargo-mutants `--in-diff`; Stryker; mutmut | no |
-| G-25 | The Compose stack starts, the pipeline works with containers, and other devices need a certificate (R-580, R-621, R-591) | T2 | job `stack` runs `tests/stack/run.sh` and `deploy/tests/devices.sh --run`, each when it exists | no |
-| G-26 | The pages work in a browser (R-525) | T2 | Playwright in the job `stack` | no |
+| G-24 | Tests find changed code: 70% of the mutants in changed files are found | T2 | cargo-mutants `--in-diff`; Stryker, with its output in `web/dist/`; mutmut, with its output in `worker/mutants/`, which git ignores | no |
+| G-25 | The Compose stack starts, the pipeline works with containers, and other devices need a certificate (R-580, R-621, R-591, R-598) | T2 | job `stack` runs `tests/stack/run.sh`, `deploy/tests/devices.sh --run` and `deploy/tests/cluster.sh --run`, each when it exists | no |
+| G-26 | The pages work in a browser (R-525) | T2 | Playwright with `web/playwright.config.ts`, when it exists, in the job `stack`, which is the only job that installs Chromium | no |
 | G-27 | Speed: R-411, R-453, R-632, R-633, R-634 | T3 | nextest profile `t3`; results kept as artifacts | no |
 | G-28 | Restart and switch times: R-389, R-582 | T3 | nextest profile `t3`, device list for R-389 | no |
-| G-29 | Scale, failure, health, disk, load, cluster: R-625 to R-630 | T3 | `tests/system/run.sh` by schedule on a self-hosted runner, if there is one; else by hand with a record | no |
+| G-29 | Scale, failure, health, disk, load, cluster: R-625 to R-630 | T3 | `tests/system/run.sh` by schedule on a self-hosted runner, if there is one; else by hand with a record. The repository is public (D14), so no job for pull requests runs on that runner | no |
 | G-30 | Full mutation run | T3 | cargo-mutants, Stryker, mutmut on all files | no |
 | G-31 | Accuracy on each device: R-114, R-636 | T3 | conformance suite with the device tag; record in `docs/devices.json` | no |
-| G-32 | Private builds and release gate: R-654, R-655, R-636 | T2 | `release.yml`: tags `build-*` and `v*` | no |
+| G-32 | Private builds and release gate: R-654, R-655, R-636 | T2 | `release.yml`: tags `build-*` and `v*`. A `build-*` job sends no image to a registry and keeps none as an artifact (D-56) | no |
 | G-33 | Agents do not edit `REVIEW.md`, `docs/reference/`, `.devteam/config` or CI files (CLAUDE.md) | T0 | `guard-files.sh` of the devteam plugin; G-14 for `ci/` and `tools/archtest/` | yes |
 | G-34 | `CLAUDE.md` names the commands and conventions | T0 | archtest `repo` finds no `TODO` in `CLAUDE.md` | no |
+| G-35 | An exported model gives the output of the trained model: R-562 | T3 | `ci/scheduled.sh` installs the extra `train` and runs each `worker/tests/t3_*.py`; pytest does not collect these files in T0 and T1 | no |
+| G-36 | Many chains build in the budget of T0 and T1 | T0 | `RUSTC_WRAPPER=sccache` and `CARGO_INCREMENTAL=0` in `BUILD_ENV` of `.devteam/config` | no |
 
 ## Rules with review enforcement
 
