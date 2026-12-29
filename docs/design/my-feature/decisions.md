@@ -403,3 +403,125 @@ The architect made these choices. D13 to D16 are the decisions of the user for t
 | G-B7 | Chains build in parallel |
 | G-B10, G-B16 | Part of Z16 |
 | G-B9 (outputs, CI) | Part of Z15 and Z17 |
+
+## Revision 3: gaps found during the guardrails chain (2026-12-28)
+
+The architect made these choices. The user has not decided G-C10 yet.
+
+**G-C1. Other routes of built SQL text** (closes Z31)
+- In `crates/store/clippy.toml`, ban these:
+  - Methods: `Vec::leak`, `OsString::leak`, `PathBuf::leak`.
+  - Types: `std::sync::LazyLock`, `std::sync::OnceLock`, `tokio::sync::OnceCell`.
+- Reason: each one gives a built string a `'static` life, which `sqlx::query` accepts. The gap does not name `OsString`, `PathBuf` and `OnceCell`.
+- Tested: the present bans find none of the six routes. With the new lines, Clippy refuses all six. No crate or service uses these types today.
+- Limit: Clippy does not find text that another crate leaks and gives to the store.
+- Plan: new step Z39, before S01. ST-17 changes.
+
+**G-C2. Build of the service worker** (closes Z37, import)
+- The service worker gets its own build: `web/vite.sw.config.ts`, one entry, format `iife`, output `/sw.js`. `npm run build` runs both builds. This replaces the form in D-53; the address stays.
+- Reason: a single `iife` file has no import, so `sw.ts` may share modules with the pages. No extra check is necessary.
+- Tested with a module that both sides use:
+
+| Build | `sw.js` |
+| --- | --- |
+| Now, second entry | Starts with `import{t as e}from"./assets/probe-….js"` |
+| Own build | No import; parses as a classic script |
+
+- `npm run check` passes with the own build. `web/tsconfig.json` must include the new file, or eslint fails.
+- Rejected:
+  - Registration with `type: "module"`: depends on browser support.
+  - A test that only finds the import: the pages and the worker could then share no code.
+- Plan: new step Z41, before W19. The Uses of W19 and D-53 change.
+
+**G-C3. Network access of the service worker** (closes Z37, `fetch`)
+- The service worker does not call `fetch`. ST-53 stays, and W19 does not need `web/eslint.config.js`.
+- Reason:
+  - It shows a push message and opens the event. The snapshot is a link (D-52).
+  - S1 asks for no offline pages. S1-R52 is about detection, rules and recording.
+  - The current Chrome install criteria do not name a service worker or a `fetch` handler: https://web.dev/articles/install-criteria. An older Chrome post says the install prompt needs a handler. The T2 test in R-525 must confirm the install.
+- Tested: the lint permits `addEventListener("fetch", …)` and refuses a `fetch(…)` call. A handler can come later with no lint change.
+- If the push service replaces a subscription, the page sends the new one at its next load. Until then, email is the second path (R-413).
+- Plan: no new step. ST-53 gets one sentence. R-526 gets the new subscription case (W20).
+
+**G-C4. Lint settings files** (closes Z26)
+- `lints.rs` also asserts two things:
+  - The only files with the name `clippy.toml` or `.clippy.toml` are the root file and `crates/store/clippy.toml`.
+  - `crates/store/clippy.toml` has each path that ST-17 names, in the correct list.
+- Tested: an empty `crates/rules/clippy.toml` or `.clippy.toml` turns off the ST-24 lint there. The present test passes with that file, and also with all ST-17 bans removed.
+- Plan: new step Z40, after Z39. ST-58 changes.
+
+**G-C5. Licence check of the npm packages** (closes Z16, ST-44)
+- ST-44 names the mechanism that exists: `ci/audit.sh` reads the JSON report of `license-checker-rseidelsohn` and checks each term.
+- An OR expression also needs each term on the list. This is stricter than the licence requires; a person can add a term.
+- Reason: the source of `--onlyAllow` looks for a permitted name inside the text, so one permitted term is sufficient.
+- Plan: no step. ST-44 changes.
+
+**G-C6. Refused cryptography crates** (closes Z16, ST-42)
+- ST-42 points to `deny.toml` as the list. G-19 names its contents:
+  - Refused: `aes`, `aes-gcm`, `bcrypt`, `boring`, `boring-sys`, `k256`, `libsodium-sys`, `libsodium-sys-stable`, `mbedtls`, `md5`, `native-tls`, `openssl`, `openssl-sys`, `orion`, `ring`, `rsa`, `rust-crypto`, `sha-1`, `sha1_smol`, `sodiumoxide`.
+  - Permitted only below named crates: `sha1`, `md-5`, `blake2`, `p256`.
+- Limit: the audit refuses listed names only. Tested: `hmac` as a direct dependency of `yw-kit` passes. G-19 states this limit.
+- Plan: no step. ST-42 and G-19 change.
+
+**G-C7. T2 in a private build** (closes Z19, R-654)
+- The T2 jobs move to `.github/workflows/t2.yml` with `workflow_call`. `ci.yml` and `release.yml` both call it. `release.yml` keeps the name check, the workflow check and T1.
+- The job `stack` of `t2.yml` makes the images and tests them, so D-56 now applies to that file. `ci/release-check.sh` must permit this one local call and scan `t2.yml` with the same rules. `t2.yml` keeps no artifact.
+- Mutation testing compares with `origin/dev`. A tag on `dev` has no changed file, so `ci/mutants.sh` says so and passes. Each chain had this test before it landed.
+- Reason: one definition of T2. A callable `ci.yml` would also bring its schedule, branch conditions and T3 artifacts into the release.
+- Tested: actionlint 1.7.12 passes a prototype. The present `release-check.sh` refuses the call. GitHub takes the called file from the same commit: https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows
+- Not tested: a run on GitHub.
+- Plan: new step Z44 between Z15 and Z17. Z17 changes.
+
+**G-C8. Device records** (closes Z19, R-636)
+- Format of `docs/devices.json`:
+```
+{"experimental": ["hailo"],
+ "records": [{"adapter": "nvidia", "device": "<name>", "version": "1.0.0", "date": "YYYY-MM-DD",
+              "result": "pass", "map_difference": 0.7, "tester": "<name>"}]}
+```
+- `adapter` is a folder name in `crates/adapters/`. `result` is `pass` or `fail`. `map_difference` is at most 2.0 for a pass (R-114).
+- An adapter is experimental if it is in `experimental` or has no `pass` record (R-113).
+- The gate of a `v*` tag fails if one of these is true:
+  - The file is absent or does not parse.
+  - An adapter is not in `experimental` and has no `pass` record with the major and minor version of the release.
+- Reason: S1-R319 asks for all tests on all devices before version 1.0, so an old record is not sufficient. The present R-636 can never fail, because R-113 marks an adapter with no record automatically.
+- A07 creates the file with all nine adapters in `experimental`.
+- Plan: new step Z43. X14 keeps its Files and tests the format. A07, R-113 and R-636 change; the format goes into the Files table of `architecture.md`.
+
+**G-C9. Self-test of the release check** (closes Z19, T0)
+- `ci/check.sh files` runs `bash ci/release-check.sh --self-test`, so T0 and T1 both run it.
+- Measured: 0.2 s. It needs no network.
+- Plan: new step Z42. G-32 changes.
+
+**G-C10. Name check record** (closes Z19, R-655)
+- The user decides the protection of `docs/release/name-check.md`. Until then, the rule is the sentence in `docs/release/README.md`, and nothing enforces it.
+- Proposed: put the file in `.devteam/protected` and in `LAND_HOLD`. The main session makes that commit only after the user agrees.
+- No plan step depends on the answer.
+- Plan: no step. G-33 states the present limit. The table "Work of a person" gets this decision.
+
+### Plan rows
+
+| ID | Step | Reqs | Files | Proof |
+| --- | --- | --- | --- | --- |
+| Z39 | Refuse the other routes of built SQL text | - | `crates/store/clippy.toml` | `cargo clippy -p yw-store --all-targets --locked -- -D warnings` |
+| Z40 | Check the lint settings files | - | `tools/archtest/tests/lints.rs` | `cargo test -p yw-archtest --test lints --locked` |
+| Z41 | Build the service worker alone | - | `web/vite.sw.config.ts`, `web/vite.config.ts`, `web/package.json`, `web/tsconfig.json` | `npm --prefix web run check && test -s web/dist/sw.js` |
+| Z42 | Run the release self-test in the file check | R-654, R-655 | `ci/check.sh` | `bash ci/check.sh files` |
+| Z43 | Refuse a release without device records | R-636 | `ci/release-check.sh`, `docs/release/README.md` | `bash ci/release-check.sh --self-test` |
+| Z44 | Move the T2 jobs to a called workflow | R-654 | `.github/workflows/t2.yml`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `ci/release-check.sh` | `bash ci/check.sh files && bash ci/release-check.sh --self-test` |
+| Z17 (changed) | Add the remaining T2 jobs | R-151, R-654 | `ci/coverage.sh`, `ci/mutants.sh`, `web/stryker.config.json`, `.gitignore`, `.github/workflows/t2.yml`, `docs/release/README.md` | `bash ci/check.sh files` |
+
+- Row order: Z39, Z40, Z41, Z42, Z43, Z15, Z44, Z17, Z18.
+- If Z15 starts first, only this order is fixed: Z39 before Z40, and Z15, Z44, Z17, Z18.
+- Z17 removes the section "Not in the workflow yet" from `docs/release/README.md`.
+- W19: Uses `web/vite.sw.config.ts` in place of `web/vite.config.ts`.
+
+### Documents to change
+
+| File | Items |
+| --- | --- |
+| `standards.md` | ST-17, ST-42, ST-44, ST-53, ST-58 |
+| `architecture.md` | D-53, a new decision for the called T2 workflow, D-56, Files table |
+| `requirements.md` | R-113, R-526, R-636, R-654 |
+| `guardrails.md` | G-02, G-03, G-05, G-19, G-32, G-33 |
+| `plan.md` | Rows above, A07, W19, W20, X14, the note on step order, "Work of a person", waves |
