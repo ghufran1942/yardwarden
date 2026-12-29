@@ -21,6 +21,10 @@ Goal: build the system described in `docs/reference`.
 | D10 (Q10) | Saved events fill the only disk | First answer: option B (delete the oldest saved event). Changed by the user: "Never delete a saved event." | S1-X15 stays without exception: the platform never deletes a saved event. Recording also never stops (D5, S1-R57). A43 states how both hold. Settles CF-003. |
 | D11 (Q11) | Life of events | First answer: option A (all parts go with the day). Changed by the user: "this is better: Event entries stay 90 days and clips 30 days" | The S1 values stay: event entries 90 days (S1-C71), event clips and snapshots 30 days (S1-C73, S1-X09). The end of the recording window does not delete them. Images in the training set stay until the user deletes them (S1-I67). |
 | D12 (Q12) | Masks outside the web pages | Option B | Snapshots, alert clips and evidence exports are raw. Only the web pages cover the masked area. |
+| D13 (Q1 of revision 2) | NVIDIA libraries for training | Option A | The project does not distribute them. A script on the user's training computer gets them from PyPI. The licence audit permits them by name, only in the optional `train` part. |
+| D14 (Q2 of revision 2) | Cost of the CI checks | Option C: "I made the repo public" | GitHub runners are free for a public repository. No CI budget is necessary. The repository is public before the trademark check, so A6 now applies to the first release only. |
+| D15 (Q3 of revision 2) | Source of actionlint | Option A | `ci/tools.sh` downloads actionlint 1.7.12 from its GitHub release page and checks its SHA-256. The checks run it. |
+| D16 (Q4 of revision 2) | Connection of the training worker | Option A | The connection between the training worker and the hub is always encrypted, also before the user has a secure address. |
 
 ## Open inputs from the user
 
@@ -127,7 +131,7 @@ These do not block the design.
 
 The architect made these choices. No user decision was necessary. The user permits `cargo install` for missing Rust tools and Docker for others.
 
-Note on G-A7: auto mode denied the command that downloaded actionlint. The step that adds actionlint must not run until the user approves the source.
+Note on G-A7: auto mode denied the command that downloaded actionlint. The user approved the source on 2026-12-28 (D15), so step Z27 may run.
 
 **G-A1. MQTT client** (closes gap row Z04, TLS)
 - Decision: replace `rumqttc` 0.25.1 with `rumqttc = { package = "rumqttc-v5-next", version = "=0.35.0", default-features = false, features = ["use-rustls-no-provider"] }`. Only `crates/kit/src/bus.rs` uses it.
@@ -246,3 +250,121 @@ Note on G-A7: auto mode denied the command that downloaded actionlint. The step 
   - `requirements.md`: R-130, R-591, R-190 (new)
   - `guardrails.md`: G-02, G-03, G-17, G-19
   - `plan.md`
+
+## Revision 2: gaps found during the guardrails chain (2026-12-28)
+
+The architect made these choices. D13 to D16 are the decisions of the user for this revision. G-B10 assumes D13.
+
+**G-B1. First join call** (closes U08)
+- The join code contains a one-time secret (10 bytes) and the first 16 bytes of the SHA-256 of the hub CA certificate. It has 42 base32 characters. The page shows the full command with a copy button.
+- The agent accepts only a server whose chain has that CA. The hub sends its CA certificate in the chain and stores only a hash of the secret.
+- A new listener on port 8444 serves only the join route, with a server certificate. It is open only while a code is valid (10 minutes). Port 8443 still refuses a client with no certificate (R-145, R-591).
+- Plan: new step K20 in `kit-tls` for the pinned client. `api-devices` comes after `kit-tls`. H45, U08 and U15 change.
+- Reason: tested with the locked `rustls`, `reqwest` and `axum`.
+
+| Server | Result |
+| --- | --- |
+| Hub | 200 |
+| Server of another CA | Refused |
+| Certificate for another address | Refused |
+| Other key, with the real CA certificate in its chain | Refused |
+
+**G-B2. TLS for etcd and PostgreSQL** (closes U09)
+- A second CA, the cluster CA, signs only the hub devices and the witness. Its files are in `YW_TLS_DIR/cluster/`. A camera or detection device then cannot open the database or take a lease.
+- etcd: `--client-cert-auth` and `--peer-client-cert-auth`. PostgreSQL: `hostssl ... scram-sha-256 clientcert=verify-ca`, and `sslmode=verify-full` in `YW_DB_URL`. Patroni: TLS for its REST address, etcd and replication.
+- `sign_device` must set both `serverAuth` and `clientAuth`.
+- Add the setting `YW_ETCD_URLS`, because the architecture has none. The hub sends the database password in the join answer.
+- Plan: K13, K19, U08, U09 and U10 change; one new requirement row.
+- Tested in Docker with etcd 3.7.5 (one member) and PostgreSQL 16 through `sqlx`:
+  - A cluster certificate is accepted.
+  - No certificate, or a certificate of the hub CA, is refused by both. PostgreSQL also refuses a connection with no TLS.
+  - With `serverAuth` only, each etcd JSON call fails with "bad certificate".
+- Not tested: Patroni, and three etcd members.
+
+**G-B3. Test for the `jiff` feature `std`** (closes Z21)
+- New guardrails step: `tools/archtest/tests/deps.rs` reads the resolved features from `cargo metadata` and fails if `jiff` has `std`.
+- Reason: that output includes features that another crate turns on. Today it shows only `alloc` and `tzdb-bundle-always`.
+
+**G-B4. Web Push cryptography** (closes L04)
+- Use `aws-lc-rs`, only in `services/alert/src/push.rs`. A guardrails step declares it in `services/alert/Cargo.toml`. ST-42 gets it. ST-41 gets an exception, because the library makes its own random numbers for signatures.
+- Split L04: new step L15 encrypts the message; L04 signs and sends. Remove `crypto.rs#sign` from the Uses of L04.
+- The text is at most 3,993 bytes, so the snapshot is a link. The contact in the token is the user's secure address, not an email address.
+- Reason: it is already in `Cargo.lock` through `rustls`. Licence: ISC AND (Apache-2.0 OR ISC). It gives the exact result of the RFC 8291 example, and an ES256 signature verifies.
+- Not tested: the real push services.
+- Rejected: `p256` with `aes-gcm`, which adds a package for the same work.
+
+**G-B5. API schemas** (closes H01)
+- `utoipa` moves to the workspace dependencies, and `yw-types` uses it. Each type of `yw-types` that the API shows derives `ToSchema`. The rule goes into ST-33 and applies to C01 to C07.
+- Reason: one definition for each type. Tested with ID, time, enum and optional fields. It adds no package to `Cargo.lock` and brings no I/O crate.
+
+**G-B6. Built SQL text** (closes Z25)
+- In `crates/store/clippy.toml`, ban the type `sqlx::QueryBuilder`. Also ban the methods `with_arguments`, `separated`, `push_values`, `Separated::push`, `Separated::push_unseparated`, `String::leak` and `Box::leak`.
+- Reason: Clippy found each one in a test. The gap row misses `leak`, which turns a built string into text that `sqlx` accepts.
+- Must land before S01.
+
+**G-B7. sccache** (closes Z23)
+- Add `RUSTC_WRAPPER=sccache` and `CARGO_INCREMENTAL=0` to `BUILD_ENV`. Do not set `SCCACHE_BASEDIRS`: it can mix paths of two worktrees.
+- Measured on this Mac, workspace build in an empty target folder, other work running: 41 to 43 s without sccache, 9 to 23 s with a filled cache. The first fill was slower (51 s against 32 s). The crates are still almost empty.
+
+**G-B8. Service worker and icons** (closes W19)
+- New guardrails step:
+  - A second entry in `web/vite.config.ts` that gives `/sw.js`.
+  - The folder `web/src/sw/` with its own `tsconfig.json`, and a type check that covers both.
+  - `ci/check.sh` permits `.png` and `.svg` in `web/public/`.
+- W19 also gets the icons (192, 512 and 180 pixels, and an SVG), `web/index.html` and the registration call. A test compares the PNG sizes with the manifest. The path in W20 changes.
+- The icon is a simple temporary shape until you supply a logo (S1-X44, A6).
+- Reason: build, type check and lint pass in a copy. With one `tsconfig.json`, the type check fails. Chrome needs a 192 and a 512 pixel icon.
+
+**G-B9. Outputs of the web tools, Node and browser** (closes Z17)
+- All outputs stay in `web/dist/`: Stryker `dist/stryker-tmp` and `dist/stryker/`, Playwright `dist/e2e/`. Both were run with these folders. `.gitignore` needs no web line.
+- `cargo-mutants` writes below `target/`. `.gitignore` gets `/worker/mutants/` for mutmut.
+- CI uses Node 22.16.0, the version on this Mac. Only the CI job `stack` installs Chromium.
+- No step writes the browser tests of G-26. New step W30 adds `web/playwright.config.ts` and `web/e2e/`. `web/tsconfig.json` must include both.
+
+**G-B10. Licence audit of the worker** (closes Z16; assumes Q1 A)
+- The audit covers all of `worker/uv.lock`, including `train`. It reads the licence from the metadata file of each wheel, so it installs nothing. `pip-audit` reads the exported lock file.
+- Named exceptions: the 15 packages with an NVIDIA proprietary licence and `cuda-toolkit`, which states none. The audit fails for a new name.
+- `faster-coco-eval` and `torch-hungarian` have no licence field. Both repositories have Apache-2.0.
+- New step U16: a script that installs the worker on Linux. The plan has only the Mac install.
+
+**G-B11. Check of the exported model, and `yw-worker`** (closes T07)
+- The normal checks use a fake trainer and a small ONNX file. A T3 test builds YOLO26 nano and RF-DETR nano with random values and a fixed seed, exports them and compares the outputs. No weights are downloaded or stored.
+- T01 adds `yw-worker = "yw_worker.main:main"` and gets `worker/pyproject.toml` in its Files. `uv.lock` does not change.
+- Measured with the locked versions: largest difference 1.5e-5 for YOLO26 and 9.1e-6 for RF-DETR. The limit of 1e-3 holds.
+- The YOLO26 export gave the layout `yolo26_dense`, not `yolo26_e2e`. The manifest in T07 must say so.
+
+**G-B12. ST-61** (closes Z12, SHA-1)
+- Keep the exemption. ST-61 will name `discover.rs` and its test `services/stream/tests/onvif_sign_in.rs`.
+- Reason: the fake camera in the test computes the digest for a new nonce each time.
+
+**G-B13. ST-50 and `hyper`** (closes Z12, clients)
+- The permitted list stays. The TLS listener and the pinned client need no direct `hyper` (shown in G-B1).
+- Live video goes through `kit::http`: WebRTC as a POST, and the fallback from the go2rtc route `/api/stream.mp4`. The route exists in 1.11.0; I did not test playback from it.
+- Add `tungstenite` and `tokio_tungstenite` to the client names in `edges.rs`, because the scan misses WebSocket clients.
+
+**G-B14. Notices file in later steps** (closes Z13, Files)
+- Of the steps not started, only Z27 adds an entry (actionlint). It gets `THIRD-PARTY-NOTICES.md` in its Files.
+- The new steps for `aws-lc-rs`, `utoipa` and `yw-worker` add no package, so the test stays green.
+
+**G-B15. Licences of the programs** (closes Z13, licences)
+
+| Program | Notice | Source |
+| --- | --- | --- |
+| go2rtc, ONNX Runtime | MIT, correct | GitHub licence files |
+| Mosquitto | EPL-2.0 OR BSD-3-Clause, correct | `LICENSE.txt` |
+| FFmpeg, ffprobe | GPL-3.0-or-later, correct for FFmpeg | `ffmpeg -L`; ffprobe comes from the same release |
+| cuda-toolkit | States no licence and contains no program | Its wheel; keep the entry with this note |
+
+**G-B16. Pillow advisory** (not in the gap file; it blocks Z16)
+- `pip-audit` reports GHSA-rr9w-vmjp-9cg9 (moderate) for Pillow 13.0.0. No fixed release exists. A crafted image can stop the process, only through the module `ImageMath`.
+- Permit this one advisory by ID, and ban `PIL.ImageMath` with a ruff rule. No other installed worker package uses it. Remove the exception when a fixed release exists.
+- With this exception, the worker audit passes. `cargo deny check advisories` passes. `npm audit` has 9 moderate findings, below the limit "high".
+
+### Order of the changes
+
+| Assumptions | Must land before |
+| --- | --- |
+| G-B4 (declaration), G-B5, G-B6, G-B8 (configuration), G-B12, G-B13 | End of `guardrails` |
+| G-B7 | Chains build in parallel |
+| G-B10, G-B16 | Part of Z16 |
+| G-B9 (outputs, CI) | Part of Z15 and Z17 |
