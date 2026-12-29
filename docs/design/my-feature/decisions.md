@@ -360,11 +360,46 @@ The architect made these choices. D13 to D16 are the decisions of the user for t
 - Permit this one advisory by ID, and ban `PIL.ImageMath` with a ruff rule. No other installed worker package uses it. Remove the exception when a fixed release exists.
 - With this exception, the worker audit passes. `cargo deny check advisories` passes. `npm audit` has 9 moderate findings, below the limit "high".
 
+**G-B17. Log marker test of each service** (closes Z14, ST-30)
+- Each of the eleven services and the device agent gets `tests/log_marker.rs`. The test starts the service with the marker `yw-canary-7f3a` as each password and token that the service uses, and causes one refused connection. The marker must not be in the log text, and the log text must not be empty.
+- The function `log::capture` of the service kit gives the log text. K05 writes it.
+- No new steps. The test goes into a step that already works with a password or a token:
+
+| Service | Step | Service | Step |
+| --- | --- | --- | --- |
+| Stream | V02 | API | H08 |
+| Recorder | P04 | Coordinator | O02 |
+| Motion | M04 | Alert | L03 |
+| Detection | D14 | Playback | B03 |
+| Event engine | E04 | Model | Q10 |
+| Enrichment | N03 | Device agent | U08 |
+
+- Reason: one file for each service needs no crate that depends on all services, and chains that run together share no file.
+
+**G-B18. Page tests of the Event and Privacy pages** (closes Z14, ST-54)
+- W14 gets `web/src/text/event.ts`. The list pairs it with `Event.test.tsx`.
+- W16 gets `web/src/pages/Privacy.test.tsx`. The list pairs `web/src/text/law.ts` with it.
+- Reason: the page stubs of W02 have code before their tests exist, so the source in the list must be a file that comes with the test.
+
+**G-B19. Sources in the required test list** (not in the gap file; it blocks H01 and Q01)
+- D-42 makes the first step of a service write an empty function in each module. The committed list then asks for the tests of all route groups in H01, and for the upload test in Q01. Shown with stub modules in a copy of the chain: the test fails.
+- One new guardrails step after Z14 corrects the list, together with G-B17 and G-B18:
+  - ST-33, and ST-43 for the API: the source is `docs/api/<group>.json`, which comes with the test. Tested in the same copy: an absent file asks for nothing, and a file with no test fails.
+  - ST-32 and ST-34: the source is `docs/api/audit.json`, from the step after H05.
+  - ST-43 for the model service: the source is `services/models/tests/deploy.rs`, from the step after Q03.
+
+**G-B20. Connection of the training worker** (gives D16 its form)
+- The pairing code has the form of the join code (G-B1). The worker reads the hub CA certificate, compares its SHA-256 with the code, and only then sends the secret.
+- A listener on port 8445 serves only the worker routes, with a server certificate and the worker token. The public listener answers 404 for these routes.
+- Plan: new steps T09 (worker) and H48 (API). `api-models` comes after `api-devices`, which makes the hub certificate.
+- Reason: a worker certificate would need a key library, which `worker/uv.lock` does not have. The token identifies the worker, and the code identifies the hub.
+- Not tested.
+
 ### Order of the changes
 
 | Assumptions | Must land before |
 | --- | --- |
-| G-B4 (declaration), G-B5, G-B6, G-B8 (configuration), G-B12, G-B13 | End of `guardrails` |
+| G-B4 (declaration), G-B5, G-B6, G-B8 (configuration), G-B12, G-B13, G-B17 to G-B19 (list) | End of `guardrails` |
 | G-B7 | Chains build in parallel |
 | G-B10, G-B16 | Part of Z16 |
 | G-B9 (outputs, CI) | Part of Z15 and Z17 |
