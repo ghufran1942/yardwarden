@@ -700,3 +700,235 @@ New chain: `check-gaps` | The mutation test and the test tiers have no gap | Aft
 | `plan.md` | Rows above, note on `t3_`, waves |
 
 ST-63 can have an archtest or review enforcement. I propose review: a diff in `worker/tests/` that builds a path above `worker/`.
+
+## Revision 5: gaps found in the first steps of the skeleton chain (2026-12-29)
+
+The architect made these choices. The rows of `guardrails`, C08 and C09 do not change. "Tested" means a scratch copy, now deleted.
+
+**G-E1. Text of a label** (closes C01: names with a space)
+- Decision:
+  - A label has 1 to 64 characters: lower-case ASCII letters, digits, `-`, `_`, and single spaces between words. The COCO name stays as it is: `traffic light`, `cell phone`.
+  - These give `invalid_label`: a capital letter, a space at the start or end, two spaces together, a tab or other control character, a non-ASCII character.
+  - No code changes a name silently.
+- Reason: A16 selects the COCO names. A second form such as `traffic_light` needs a conversion in the manifest, the worker and the label export.
+- Tested: all 80 COCO names, `package` and `license_plate` parse. The bad forms above are refused.
+- Plan: C10. The edge row of R-002 changes.
+
+**G-E2. Unknown label name** (closes C01: `zzz`)
+- Decision:
+  - `Label` checks the text form only, so `zzz` parses. The type has no list of names.
+  - The list `labels` of the model manifest is the only list of names. F05 checks that each entry is a `Label` and occurs one time, else `invalid_manifest` with the entry.
+  - A decoder takes the name from the manifest by class number. A row with a class number outside the list is removed and counted.
+  - A reader of a bus message does not check the name against a manifest.
+- Reason: only the detection and model services have the manifest. A fixed COCO list would refuse `package` and the names of a user's model.
+- Also found: S16 uses `label.rs#Label` for a training label, and C10 defines `Label` for the object name. C06 names the training type `ImageLabel`.
+- Plan: C10, F02, F05. S16: Uses `label.rs#ImageLabel`.
+
+**G-E3. Boxes, points and the 6-decimal rule** (closes C01 small box; C09 `NormPoint`, `NormBox`; C10 rule)
+- Decision:
+  - `NormPoint::new(x, y)`, JSON `{"x":..,"y":..}`, each value 0 to 1, else `out_of_range`. Fields are private and read through methods. The same applies to `NormBox`.
+  - `six_decimals` stays in `geometry.rs` and becomes `pub(crate)`. `Score` and `Percent` use it.
+  - A box whose edges are equal after rounding to 6 decimals gives `invalid_box`. Two neighbour points of a zone are equal when they are equal after this rounding.
+  - A decoder removes and counts a box that is too small after the cut at the image edge.
+- Tested: 343,794 small boxes each read their own JSON and print it the same; 56,206 were refused. The tests of C09 still pass.
+- Plan: C10 gets `crates/types/src/geometry.rs` in its Files. C11 and R10 use `NormPoint` as stated.
+
+**G-E4. Codes for bad JSON** (closes C01 `invalid_json`; C08 bad ID text)
+- Decision: C14 writes one function that gives the code for a `serde_json` error.
+
+| Input | Code | Status |
+| --- | --- | --- |
+| Not JSON, cut or empty text, `1e999` | `invalid_json` | 400 |
+| Wrong type, field two times | `invalid_type` | 400 |
+| Field absent or `null` | `missing_field` | 400 |
+| Bad ID text in a body or message | `invalid_id` | 422 |
+| Bad ID text in a path | `not_found` | 404 |
+| Text that starts with `<code>: ` | that code | 422 |
+
+  - From C10 on, the text of each value error in `yw-types` starts with `<code>: `, as in `GeometryError`.
+  - `detail` never quotes the input. It gives the line and the column. `fields[]` is empty when serde does not name the field.
+- Tested with 15 wrong inputs of a detection: each JSON code came out as stated. The mapping of the ID text is written, but only its error text was tested.
+- Limit: the function reads the start of the serde and uuid error text. Its tests must fail if a new version changes this text.
+- Plan: C14.
+
+**G-E5. ID text** (closes C01 other version; C08 upper case)
+- Decision: the code of C08 is the rule.
+  - Input: each form that `uuid` 1.30.0 reads, with any version. Output: always lower case with hyphens.
+  - Code compares IDs as values, never as text. A path or topic uses the printed form.
+  - Only the maker of new IDs (K23) guarantees version 7.
+- Tested: upper case, braces, `urn:uuid:`, no hyphens, version 4 and the nil ID are read and print in the normal form.
+- Plan: no new step. C14 proves the code.
+
+**G-E6. Time types** (closes C08 `Seconds`, `Millis`; C08 time between instants)
+- Decision:
+  - `Seconds::try_from(f64)`, read with `get()`; negative or non-finite gives `out_of_range`. `Millis(pub u64)` has no check.
+  - New: `Instant::since(self, earlier) -> Option<Seconds>`. It gives `None` when `earlier` is later.
+  - The text of `DurationError` gets the start `out_of_range: `, because G-E4 cannot find the code now.
+- Tested: 1.5 s across zero, equal times, wrong order and the full range. It needs no cast that Clippy refuses.
+- Plan: C13 gets `crates/types/src/time.rs` in its Files. R22 and the rule steps use `time.rs#Instant`.
+
+**G-E7. JSON of a secret** (closes C08, R-005)
+- Decision: the JSON of `Secret` is one-way. A step that stores or sends a secret calls `expose()` and writes the encrypted, hashed or necessary value. A type with a `Secret` field is never stored as JSON.
+- Plan: no step. ST-29 changes: review of a diff that serializes a type with a `Secret` field.
+
+**G-E8. `Tensor` and `TensorBatch`** (closes C09 tensor; C01 shape)
+- Decision:
+  - `Tensor`: `f32`, row-major. The product of the shape must equal the number of values. A dimension of 0 has no values; an empty shape is one value.
+  - `TensorError` gets no `Problem` code. An adapter gives `Failed`; a decoder gives `unsupported_layout`.
+  - The tensor accepts NaN and infinite values. The decoder removes and counts the row (R-081). Vectors are refused (R-089).
+  - `TensorBatch` is in `infer.rs` (A20). It joins images of equal shape (C, H, W) to one tensor (N, C, H, W); unequal shapes give `Unsupported`.
+  - `run` gives one tensor for each model output, in the order of `output.names[]`, each with N first. N = 0 gives an empty list and no model run.
+- Plan: A20; A27 and D16 use it. New R-014. Not tested.
+
+**G-E9. `Percent`, `Fps`, `TrackId`** (closes C01)
+
+| Type | File, step | Form |
+| --- | --- | --- |
+| `TrackId` | `track.rs`, C13 | As in `architecture.md` |
+| `Fps` | `camera.rs`, C04 | Whole number 1 to 30, for a setting or a set rate. A measured stream rate is a plain number in its message |
+| `Percent` | `settings.rs`, C04 | 0 to 100, fractions permitted. Not for load, which can be above 100 |
+
+- Reason: R-375 rounds a lower rate down to a whole number. D-13 needs motion levels below 1%.
+- Plan: Files do not change.
+
+**G-E10. Settings of the service programs** (closes V11)
+- Decision:
+  - V11, M10, D15, E13 and H50 leave `main.rs` empty. The pipeline test uses the libraries (D-3).
+  - Five new steps write the programs after K04. The other six services and the agent do it in their first step, which has all of `src/` in its Files.
+  - `playback-timeline` comes after `kit-bus`, because B01 needs `Config`.
+- Reason: `chains.sh --strict` refuses a seventh step in `engine-live` and `api-cameras`, so the engine and the API get a short chain each.
+- Plan: rows below. H50 loses `services/api/src/main.rs`. New R-149.
+
+**G-E11. Check of R-282** (closes E16)
+- Decision: E16 compares the live events with a direct run of `RuleEngine` on the same detections. E02 compares them with `replay` on the tracks that it saved. R18 proves the tool only (R-051).
+- Reason: the tool calls `replay`, and a test of the engine crate cannot start the program of another crate.
+- Plan: E02 gets R-282 and Uses `crates/rules/src/replay.rs#replay`.
+
+**G-E12. Subscriptions of a deleted user** (closes S21)
+- Decision: `store-alerts` comes after `store-users`. In `0005_alerts.sql`, `subscriptions.user_id` references `users(id)` with `ON DELETE CASCADE`.
+- Reason: the database deletes both in one transaction, and no step can forget it.
+- Tested with SQLite: the rows go, a rollback restores them, and a row with no user is refused. `sqlx` turns foreign keys on by default. Not tested on PostgreSQL.
+- Cost: none on the critical path; it is 152 with and without this entry.
+- Plan: S14, S21. S11 writes `delete_user`. New R-164.
+
+**G-E13. `UserId`** (closes C06)
+- Decision: S13 uses `ids.rs#UserId`. C06 does not export it again.
+
+**G-E14. Helper functions in test files** (closes C08 Clippy)
+- Decision: a helper with no `#[test]` returns `Result` or `Option`. Only `#[test]` functions call `unwrap`, `expect` or `panic!`.
+- Tested: Clippy refuses `unwrap` in the helper and accepts it in the test.
+- Plan: no step. ST-03 changes.
+
+**G-E15. Generated web types** (closes W02)
+- Decision: `.gitattributes` gets `web/src/api/gen/*.ts -diff`, as for `docs/api/*.json`. Each step that writes such a file compares it with the generated text, as W31 does.
+- Tested: git counts 0 lines for the file. A sample for the event list has 97 lines.
+- Limit: a review does not see the content of these files in a diff.
+- Plan: W02 gets `.gitattributes` in its Files.
+
+**G-E16. Step sizes** (closes Z19 two rows; C04; C09 estimates)
+- G-14: "`step.sh verify` applies `STEP_MAX` when a step is built. Review corrections go into the commit of their step, and no check measures it again, so a step can become larger. No step is planned above the limit." No step names and no sizes.
+- Estimates of steps that are not built get the factor 1.8, with 2.1 as the high value. Measured: C08 1.56, C09 2.06, together 1.77.
+- Each chain gets a size check with this factor before it starts, and a re-plan if necessary. `types` is first.
+
+**G-E17. Runner image and action versions** (closes Z15, both rows)
+- Decision:
+  - All jobs name `ubuntu-24.04`. The integrator raises it in its own commit, after `actionlint` in `ci/tools.lock` knows the new label.
+  - `checkout` v7, `setup-node` v7, `cache` v6, `upload-artifact` v7.
+- Reason: `ubuntu-latest` changes with no commit. actionlint 1.7.12 accepts `ubuntu-24.04` and refuses `ubuntu-26.04`. The newest releases of the four actions declare Node 24 (read from GitHub). Move to 26.04: https://github.blog/changelog/2026-09-17-ubuntu-26-generally-available-and-latest-migration
+- The guardrails branch already installs Python 3.13.15 with `uv`, which addresses the cause named in the gap row.
+- Plan: no step. The integrator can include it in the present CI correction. A chain with a tester and an implementer cannot, because the hook refuses `.github/workflows/`.
+- Not tested: a run on GitHub with these versions.
+
+**G-E18. Tests of the check scripts** (closes Z42 two rows; Z16)
+- Decision: three archtests run the scripts in a small repository with fake programs and no network.
+- Tested as shell prototypes:
+
+| Script | Result | Time |
+| --- | --- | --- |
+| `ci/check.sh files` | Refuses 10 bad files, a failed or silent self-test, and failures of shellcheck, shfmt and actionlint. With the self-test call deleted, the test finds it | 1 s |
+| `ci/audit.sh licences` | 10 cases: npm terms, new and named proprietary packages, `train` in image files | 2 s |
+| `ci/coverage.sh`, `ci/mutants.sh` | Limits at 90%, 75% and 70%, and just below | 1 s |
+
+- The self-test step in `release.yml` needs no test. T1 in the same job runs the self-test again.
+- Limits: only the Rust part of the last two scripts is tested. No test finds a deleted call of the Rust checks in `ci/check.sh`; a review does.
+- Plan: new chain `check-scripts`, because `check-gaps` would have more than 6 independent steps.
+
+**G-E19. Line removed from the required test list** (closes Z13)
+- Decision: `required.rs` compares the list with the folders. A line must exist for each store module, each service (log marker), each `docs/api/*.json` and each page test in `web/src/pages/`.
+- Checked: the present list agrees with the tree and with all files in the plan.
+- Limit: a line is missed only until its file exists. The rules with one line are found by their name. One removed line of ST-43 is not found.
+- Plan: Z48.
+
+**G-E20. Name check record** (closes Z19: R-655, TODO signer)
+- Decision: the record has exactly one line for each of `Name`, `Result`, `Signed-by` and `Date`. Two persons sign on one line. Notes must not start with a field name.
+- Tested: a record with `clear` and `conflict` is refused. Two present self-test cases expect the old rule (two signers; a second empty signer line), and Z49 changes them.
+- Z49 also adds the self-test case `TODO` with a blank at the end.
+
+### Plan rows
+
+| ID | Chain | Step | Reqs | Files | Proof |
+| --- | --- | --- | --- | --- | --- |
+| Z48 | check-gaps | Find a line that the required test list does not have | - | `tools/archtest/tests/required.rs` | `cargo test -p yw-archtest --test required --locked` |
+| Z49 | check-gaps | Refuse a name record with two lines for one field | R-655 | `ci/release-check.sh`, `docs/release/README.md` | `bash ci/release-check.sh --self-test` |
+| Z50 | check-scripts | Test the file rules of the check script | - | `tools/archtest/tests/check_files.rs` | `cargo test -p yw-archtest --test check_files --locked` |
+| Z51 | check-scripts | Test the licence rules of the audit | R-656, R-657 | `tools/archtest/tests/audit.rs` | `cargo test -p yw-archtest --test audit --locked` |
+| Z52 | check-scripts | Test the limits of coverage and of mutation testing | - | `tools/archtest/tests/limits.rs` | `cargo test -p yw-archtest --test limits --locked` |
+| V13 | stream-live, last | Start the stream program with its settings | R-149 | `services/stream/src/main.rs`, `src/run.rs`, `tests/program.rs` | `cargo test -p yw-stream --test program --locked` |
+| M12 | motion-level, last | The same for motion | R-149 | The same files in `services/motion/` | `cargo test -p yw-motion --test program --locked` |
+| D18 | detection-groups, last | The same for detection | R-149 | The same files in `services/detection/` | `cargo test -p yw-detection --test program --locked` |
+| E17 | engine-run | The same for the event engine | R-149 | The same files in `services/engine/` | `cargo test -p yw-engine --test program --locked` |
+| H54 | api-run | The same for the API | R-149 | The same files in `services/api/` | `cargo test -p yw-api --test program --locked` |
+
+Uses:
+- V13, M12, D18, E17, H54: `crates/kit/src/config.rs#Config`, `crates/kit/src/log.rs`, `crates/kit/src/bus.rs#Bus`.
+- Z48: `tools/archtest/required-tests.toml`.
+- Z50, Z51: the script and `tools/archtest/src/lib.rs#sample`. Z52: both scripts.
+
+| Chain | Scope | After |
+| --- | --- | --- |
+| check-scripts (new) | The rules of the check scripts have tests | skeleton |
+| engine-run (new) | The event engine starts with its settings | kit-bus, kit-run |
+| api-run (new) | The API service starts with its settings | kit-bus, kit-run |
+| store-alerts | - | add store-users |
+| playback-timeline | - | add kit-bus |
+| engine-live | - | add engine-run |
+| livetest-stack, api-lease | - | add api-run |
+
+| Changed step | Change |
+| --- | --- |
+| C10 | Files: `crates/types/src/geometry.rs` |
+| C13 | Files: `crates/types/src/time.rs`. Reqs: R-013 |
+| C14 | Reqs: R-012, R-015 |
+| A20 | Reqs: R-014 |
+| H50 | Files: without `services/api/src/main.rs` |
+| E02 | Reqs: R-282. Uses: `replay` |
+| S13, S16 | Uses: G-E13, G-E2 |
+| S14 | Uses: `crates/store/migrations/0004_users.sql` |
+| S21 | Reqs: R-164. Uses: `crates/store/src/users.rs#delete_user` |
+| B01, O01, L01, N01, Q01, U04 | Reqs: R-149. Uses: `crates/kit/src/config.rs#Config` |
+| P01 | Reqs: R-149 |
+| W02 | Files: `.gitattributes` |
+
+The chain check did not include the changes of H50 and S16, or the Reqs of C13, C14 and A20.
+
+### New and changed requirements
+
+| ID | Requirement | Acceptance check |
+| --- | --- | --- |
+| R-012 (new) | An ID must be read from each UUID text form and print in one form. | The forms of G-E5; `x` and an empty text give `invalid_id` |
+| R-013 (new) | A duration must be finite and not negative. | -0.1, NaN and infinity give `out_of_range`; the cases of `since` in G-E6 |
+| R-014 (new) | An adapter must get a group as one tensor and give one tensor for each model output. | Two images (3, 4, 4) give (2, 3, 4, 4); unequal shapes give `Unsupported`; no image gives an empty list |
+| R-015 (new) | Bad JSON must give the code of its fault. | The table of G-E4; no `detail` has the input value |
+| R-149 (new) | Each service program must read its settings at the start and stop on a signal. | `YW_BUS_URL` of `http://x`: exit 2 and one log line with `invalid_bus_url`; with the pinned broker it starts, and SIGTERM gives exit 0 |
+| R-164 (new) | The subscriptions of a deleted user must go with the user. | Two users, one deleted: only the rows of the other stay; a failed delete changes nothing |
+| R-001, R-002, R-004, R-282, R-655 | G-E1 to G-E5, G-E11, G-E20 | As stated there |
+
+### Documents to change
+
+| File | Items |
+| --- | --- |
+| `standards.md` | ST-03, ST-29 |
+| `architecture.md` | Types table, adapter traits, D-42, D-58 |
+| `requirements.md` | Rows above, Defaults (error codes), Edge cases R-001, R-002, R-004 |
+| `guardrails.md` | G-13, G-14, G-18, G-19, G-23, G-24, G-32 |
+| `plan.md` | Rows above, notes on C08 to C14, V11 to H50 and sizes, "Build steps of S1", waves |
