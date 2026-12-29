@@ -96,7 +96,8 @@ jobs:
           for sha in $(git rev-list --reverse --no-merges "origin/$DEFAULT..HEAD"); do
             git checkout -q "$sha"
             export DEVTEAM_TIER=t0 DEVTEAM_BASE="origin/$DEFAULT"
-            export DEVTEAM_CHANGED="$(git diff --name-only "$sha^" "$sha")"
+            DEVTEAM_CHANGED="$(git diff --name-only "$sha^" "$sha")"
+            export DEVTEAM_CHANGED
             if bash -c "$cmd" >/tmp/step.log 2>&1; then
               echo "pass $(git log -1 --format='%h %s')"
             else

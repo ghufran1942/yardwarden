@@ -13,7 +13,7 @@ No file of this repository is a copy of Frigate code (ST-48).
 | --- | --- |
 | EPL-2.0 OR BSD-3-Clause | mosquitto |
 | GPL-3.0-or-later | ffmpeg, ffprobe |
-| MIT | go2rtc, onnxruntime |
+| MIT | actionlint, go2rtc, onnxruntime |
 
 ## Rust packages (`Cargo.lock`)
 

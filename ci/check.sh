@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Checks of the repository. Usage: bash ci/check.sh <files|t0|t1>
 #   files  each file has a check, no conflict markers, settings files parse,
-#          shell scripts pass shellcheck and shfmt
+#          shell scripts pass shellcheck and shfmt, workflow files pass actionlint
 #   t0     files, then the Rust crates of $DEVTEAM_CHANGED, the crates that
 #          depend on them and the archtest; then web/ with the tests related to
 #          the changed files; then all of worker/ when it changed. Without
@@ -34,6 +34,31 @@ tool() {
   fi
 }
 
+# actionlint of ci/tools.lock on the workflow files. It skips the rules for the
+# run scripts without a message when it finds no shellcheck, so give it one.
+lint_workflows() ( # <file>...
+  tools_env=$(bash ci/tools.sh --env)
+  eval "$tools_env"
+  if [ ! -x "$YW_TOOLS/bin/actionlint" ]; then
+    echo "actionlint is not there; run 'bash ci/tools.sh'" >&2
+    exit 1
+  fi
+  shellcheck=shellcheck
+  if ! command -v shellcheck >/dev/null 2>&1; then
+    if ! command -v docker >/dev/null 2>&1; then
+      echo "shellcheck is not installed and there is no docker" >&2
+      exit 1
+    fi
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    shellcheck=$work/shellcheck
+    printf '#!/bin/sh\nexec docker run --rm -i --network none %s "$@"\n' \
+      "$shellcheck_image" >"$shellcheck"
+    chmod 755 "$shellcheck"
+  fi
+  "$YW_TOOLS/bin/actionlint" -shellcheck "$shellcheck" "$@"
+)
+
 parse_data() { # <path>...: JSON, TOML and property lists
   python3 -I -c '
 import json, plistlib, sys, tomllib
@@ -57,7 +82,7 @@ sys.exit(bad)
 
 check_files() {
   local f
-  local shell=() data=() yaml=()
+  local shell=() data=() yaml=() workflows=()
   rc=0
   git ls-files >/dev/null
   while IFS= read -r -d "" f; do
@@ -68,6 +93,10 @@ check_files() {
     *.sh) shell+=("$f") ;;
     *.json | *.toml | *.plist | Cargo.lock | worker/uv.lock | web/public/*.webmanifest)
       data+=("$f")
+      ;;
+    .github/workflows/*.yml | .github/workflows/*.yaml)
+      yaml+=("$f")
+      workflows+=("$f")
       ;;
     *.yml | *.yaml) yaml+=("$f") ;;
     crates/*.rs | services/*.rs | tools/*.rs | tests/*.rs)
@@ -102,6 +131,9 @@ check_files() {
   if [ "${#yaml[@]}" -gt 0 ]; then
     ruby -ryaml -e 'ARGV.each { |p| YAML.parse_stream(File.read(p), filename: p) }' "${yaml[@]}" ||
       fail "YAML does not parse"
+  fi
+  if [ "${#workflows[@]}" -gt 0 ]; then
+    lint_workflows "${workflows[@]}" || fail "actionlint"
   fi
   if [ "${#shell[@]}" -gt 0 ]; then
     for f in "${shell[@]}"; do
