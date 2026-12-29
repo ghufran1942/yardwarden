@@ -1,6 +1,6 @@
 # Architecture: my-feature
 
-`D-n` is a design decision of this file. `D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20` and `G-C1` to `G-C13` are entries of `decisions.md`.
+`D-n` is a design decision of this file. `D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13` and `G-D1` to `G-D12` are entries of `decisions.md`.
 "Start value" has the meaning that `decisions.md` gives it.
 
 ## Scope
@@ -214,6 +214,8 @@ Base `/api/v1`. JSON. Session cookie `yw_session` or `Authorization: Bearer`. Li
 | `/evidence/key` | GET | public |
 | `/internal/v1/{segments,motion-levels,settings,devices,saves,people,vectors}` | GET, POST | device token |
 
+`/alerts/subscriptions` (D-58): `GET` gives the public key of the platform (R-428). `POST {endpoint, keys {p256dh, auth}, replaces?}` saves the subscription of the browser for the signed-in user; answer 204. `endpoint` is an `https` address. `replaces` is the last address that this browser sent, when it differs from `endpoint`.
+
 Detection service, device token: `POST /infer/v1/regions` with JPEG parts and a JSON header; answer: `Detection` list for each part (S1-I13).
 
 Recorder and motion service, device token: `GET /stills/v1/{camera}?at=<us>`. The answer is a raw JPEG of the frame nearest to `at`, or 404 when `at` is out of the last 10 s (D-40).
@@ -281,7 +283,7 @@ One schema for SQLite and PostgreSQL. Instants are `BIGINT` microseconds. IDs ar
 | Evidence package | ZIP: `original/`, `copy.mp4`, `info.txt`, `manifest.json` (SHA-256 of each file), `manifest.sig` (Ed25519) |
 | Backup | `age` file with a password; content: tar of `backup.json`, database rows, labels, models |
 | Label data | COCO JSON plus image files (S1-I67) |
-| Device records | `docs/devices.json`, in the format below (G-C8) |
+| Device records | `docs/devices.json`, in the format below (G-C8, G-D2) |
 
 `docs/devices.json`:
 
@@ -291,13 +293,17 @@ One schema for SQLite and PostgreSQL. Instants are `BIGINT` microseconds. IDs ar
               "result": "pass", "map_difference": 0.7, "tester": "<name>"}]}
 ```
 
+The file has the two lists `experimental` and `records`, and no other key. A record has exactly the seven keys of the example. `ci/release-check.sh` refuses each other form (R-636).
+
 | Field | Value |
 | --- | --- |
 | `experimental` | Folder names in `crates/adapters/` |
 | `adapter` | A folder name in `crates/adapters/` |
-| `version` | The release version at the test, `<major>.<minor>.<patch>` |
+| `device`, `tester` | Text with at least one character that is not a space |
+| `version` | The release version at the test, three numbers `<major>.<minor>.<patch>` |
+| `date` | A calendar day, `YYYY-MM-DD` |
 | `result` | `pass` or `fail` |
-| `map_difference` | mAP points between the device and the CPU adapter; at most 2.0 for a `pass` (R-114) |
+| `map_difference` | mAP points between the device and the CPU adapter: a finite number, 0 or more, also for a `fail`; at most 2.0 for a `pass` (R-114) |
 
 An adapter is experimental if it is in `experimental` or has no `pass` record (R-113).
 
@@ -335,7 +341,7 @@ A person changes `user_file` to `platform` only with a licence file in `docs/lic
 | `YW_WORKER_BIND` | empty | Worker listener. Empty: there is none |
 | `YW_ETCD_URLS` | empty | etcd members, `https://<address>:2379`, with commas between them. Empty: cluster mode off |
 | `YW_TLS_DIR` | `/data/tls` | `ca.pem`, `device.pem`, `device.key`; on hub devices also `ca.key`. `cluster/` has the same files of the cluster CA, on hub devices and the witness only (D-50) |
-| `YW_DB_URL` | `sqlite:///data/yardwarden.db` | Database (A4). With PostgreSQL the address has `sslmode=verify-full` and the files of `YW_TLS_DIR/cluster/` |
+| `YW_DB_URL` | `sqlite:///data/yardwarden.db` | Database (A4). With PostgreSQL the cluster files set `sslmode=verify-full` and the files of `YW_TLS_DIR/cluster/` (R-598); the store also accepts an address with no TLS. The tests of `yw-store` read this name too (D-59) |
 | `YW_HUB_URL` | `http://api:8081` | Routes of the hub. A device that is not the hub uses `https://<hub address>:8443` |
 | `YW_DEVICE_ID` | created at the first start, kept in `YW_DATA` | Device |
 | `YW_LOG` | `info` | Log level |
@@ -412,6 +418,8 @@ All other settings are in the database and change with no restart.
 | D-55 | The worker connects only to the worker listener. The pairing code has the form of D-49. The worker reads the CA certificate, compares it with the code, and then sends the secret on a new connection that trusts only this CA. | A worker certificate; plain HTTP until a secure address exists | D16; the worker has no key library (G-B20) |
 | D-56 | A private build makes the images on the CI runner and discards them after the tests. The job `stack` of `.github/workflows/t2.yml` does this. No job of `t2.yml` or `release.yml` sends an image to a registry or keeps an artifact. | Images in a registry | Files of a public repository can be public too (D14, S1-R306) |
 | D-57 | The T2 jobs are in `.github/workflows/t2.yml` with `workflow_call`. `ci.yml` and `release.yml` call it. `release.yml` keeps the release gate, the workflow check and T1. | A callable `ci.yml` | One definition of T2; `ci.yml` would bring its schedule, branch conditions and T3 artifacts into a release (G-C7) |
+| D-58 | A push address is unique in `subscriptions`, and the row belongs to the last user who sent it. The alert service deletes a row when the push service answers 404 or 410. The page sends the last address as `replaces`, and the hub saves the new row and deletes the old row of the same user in one transaction. The push path fails for an alert when one user who had a subscription at the start of the send gets no 2xx answer, or when there is no subscription. | Delete by the status code only | A push service can answer 201 for a replaced subscription, and the hub then counts a lost alert as delivered (G-D1) |
+| D-59 | A test of `yw-store` uses the PostgreSQL server of `YW_DB_URL`, each test in its own schema `yw_test_<process ID>_<counter>`, which `options[search_path]` in the address selects. With no `YW_DB_URL` it uses a new SQLite file. Tests of other crates always use SQLite. `crates/store/tests/common/mod.rs` makes the address, drops an old schema of this name first, and drops only a schema of this name. | One database for each test | CI has one server for all tests (G-D3); a fixed `DO` block can make a schema with no built SQL text (ST-17) |
 
 ## Testing
 
@@ -420,11 +428,11 @@ All other settings are in the database and change with no restart.
 | C, R, F | Unit and property tests | Tables of inputs, `proptest` with fixed seeds, made-up tracks (D8) |
 | A | Conformance suite | The same suite for each adapter; it is skipped with a report when the device is absent; the CPU adapter always runs |
 | K | Unit and local integration | Local bus, broker on the loopback address, set clock. For TLS, a `tokio-rustls` relay in front of the broker, because the pinned Mosquitto has no TLS |
-| S | Integration | SQLite in a temporary folder at T0 and T1; PostgreSQL at T2 |
+| S | Integration | SQLite in a temporary folder at T0 and T1; at T2 the same tests on the PostgreSQL server of `YW_DB_URL`, each in its own schema (D-59) |
 | V, P, M, D, E, N, O, L, B, Q | Service tests in process | Library calls with the local bus, set clock, fixture clips below 256 KiB, fixture ONNX models |
 | H | Route tests | In-process router, SQLite, role table |
-| W | Component and logic tests | Vitest, Testing Library, axe; Playwright with a fake API at T2 |
-| T | Unit tests | pytest with a fake trainer. A TLS test makes its CA with the `openssl` command; no key is in the repository. Export of real model shapes and a real short training run at T3 |
+| W | Component and logic tests | Vitest, Testing Library, axe; Playwright with a fake API at T2. `webServer` in `web/playwright.config.ts` runs `npm run build` and `vite preview` on `127.0.0.1:4173` with `--strictPort` and `reuseExistingServer: false`; the output is in `dist/e2e` (G-D4) |
+| T | Unit tests | pytest with a fake trainer. A TLS test makes its CA with the `openssl` command; no key is in the repository. Test data is in `worker/tests/data/` (ST-63). Export of real model shapes and a real short training run at T3 |
 | U | Script and unit tests | Compose file check, agent with a fake runtime; etcd and PostgreSQL with TLS at T2; cluster tests at T3 |
 | X | Pipeline test | Fixture clip -> motion -> detection -> engine -> database -> API at T1 |
 
