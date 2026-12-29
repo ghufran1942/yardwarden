@@ -22,7 +22,7 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "signal", "sync", "time"] }
 tower-http = { version = "0.6", features = ["fs"] }
 tracing = "0.1"
-utoipa = { version = "6", features = ["uuid"] }
+utoipa.workspace = true
 uuid.workspace = true
 yw-kit.workspace = true
 yw-rules.workspace = true
