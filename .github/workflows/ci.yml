@@ -2,8 +2,8 @@ name: ci
 
 # Owned by the integrator agent (/devteam:init fits it to the project's toolchain).
 #   t1    every push: the full check (CHECK_T1 from .devteam/config)
-#   t2    integration/**, dev and main: audit, secret scan, coverage,
-#         mutation testing of changed files. Landing waits for it when CI_GATE=1.
+#   t2    integration/**, dev and main: the jobs of t2.yml.
+#         Landing waits for it when CI_GATE=1.
 #   steps integration/**: the t0 check at every step commit
 #   t3    scheduled: performance and wall-clock tests, full mutation run. Reports only.
 on:
@@ -26,7 +26,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The toolchains of CHECK_T1 and CHECK_T0. The pins are those of t2 and release.yml.
+      # The toolchains of CHECK_T1 and CHECK_T0. The pins are those of t2.yml and release.yml.
       - uses: actions/setup-node@v4
         with:
           node-version: 22.16.0
@@ -66,50 +66,7 @@ jobs:
 
   t2:
     if: github.event_name != 'schedule' && (startsWith(github.ref_name, 'integration/') || github.ref_name == 'dev' || github.ref_name == 'main')
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      # The tools of the audit (G-19). Coverage and mutation testing: not yet.
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22.16.0
-
-      - name: Install cargo-deny and uv
-        env:
-          DENY: cargo-deny-0.22.3-x86_64-unknown-linux-musl
-          DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
-          UV: uv-x86_64-unknown-linux-gnu
-          UV_SHA256: 8681d8921e7d520fb368991dcf5f9c1905b80f5bf2a265a0ed085c8d8e342477
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/bin"
-          cd "$RUNNER_TEMP"
-          curl -sSfLO "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/$DENY.tar.gz"
-          curl -sSfLO "https://github.com/astral-sh/uv/releases/download/0.12.6/$UV.tar.gz"
-          printf '%s  %s.tar.gz\n' "$DENY_SHA256" "$DENY" "$UV_SHA256" "$UV" | sha256sum -c -
-          tar -xzf "$DENY.tar.gz" -C bin --strip-components=1 "$DENY/cargo-deny"
-          tar -xzf "$UV.tar.gz" -C bin --strip-components=1 "$UV/uv"
-          "$RUNNER_TEMP/bin/uv" python install 3.13.15
-          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
-
-      - name: Audit of the dependencies and licences
-        run: bash ci/audit.sh
-
-      - name: Secret scan (full history)
-        env:
-          VERSION: 8.30.1
-          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP"
-          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
-          echo "$SHA256  gitleaks_${VERSION}_linux_x64.tar.gz" | sha256sum -c -
-          tar -xzf "gitleaks_${VERSION}_linux_x64.tar.gz" gitleaks
-          ./gitleaks git --redact --no-banner "$GITHUB_WORKSPACE"
+    uses: ./.github/workflows/t2.yml
 
   steps:
     if: github.event_name != 'schedule' && startsWith(github.ref_name, 'integration/')
@@ -120,7 +77,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # The toolchains of CHECK_T1 and CHECK_T0. The pins are those of t2 and release.yml.
+      # The toolchains of CHECK_T1 and CHECK_T0. The pins are those of t2.yml and release.yml.
       - uses: actions/setup-node@v4
         with:
           node-version: 22.16.0
