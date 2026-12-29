@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The release gate (G-32). .github/workflows/release.yml runs it.
+# The release gate (G-32). .github/workflows/release.yml runs it. --workflow
+# reads release.yml and t2.yml, which release.yml calls (D-57).
 # Usage: bash ci/release-check.sh              the gate of a release
 #        (name check R-655, device records R-636)
 #        bash ci/release-check.sh --workflow   no image leaves a build (R-654, D-56)
@@ -12,6 +13,9 @@ record=docs/release/name-check.md
 devices=docs/devices.json
 adapters=crates/adapters
 workflow=.github/workflows/release.yml
+called=.github/workflows/t2.yml
+# The only call of a workflow that release.yml can have.
+call=./.github/workflows/t2.yml
 
 # Commands, actions and permissions that can send an image or a file out. Each
 # pattern, and each word of a group, has a line in self_test_push.
@@ -188,7 +192,7 @@ check_push() {
   return "$rc"
 }
 
-# parsed <workflow file>: the file as YAML reads it. This shows what the text
+# parsed <workflow file> [<permitted call>]: the file as YAML reads it. This shows what the text
 # does not: folded, plain and quoted text over lines, and quoted keys. It prints
 # "<line>:<text>" for the search, and "!<line>: <text>" for a broken rule.
 parsed() {
@@ -202,7 +206,7 @@ parsed() {
       line =~ /\A\s*#/
     end
 
-    def walk(node)
+    def walk(node, jobs)
       if text(node)
         text(node).each_line do |line|
           puts "#{node.start_line + 1}:#{line.chomp}" unless comment?(line)
@@ -215,7 +219,9 @@ parsed() {
           at = key.start_line + 1
           puts "#{at}:#{name}: #{word}" unless word.include?("\n") || comment?(word)
           # A new action needs a review here: it can upload without a command.
-          if name == "uses" && word !~ %r{\Aactions/(checkout|setup-node|cache)@v[0-9]+\z}
+          # A job, not a step, can have the one permitted call.
+          if name == "uses" && word !~ %r{\Aactions/(checkout|setup-node|cache)@v[0-9]+\z} &&
+              !(word == ARGV[1] && jobs.include?(node))
             puts "!#{at}: an action that is not permitted: #{word}"
           end
           # The outputs of a job are a map. Those of a build can keep an image.
@@ -232,25 +238,31 @@ parsed() {
           end
         end
       end
-      node.children.to_a.each { |child| walk(child) }
+      node.children.to_a.each { |child| walk(child, jobs) }
     end
 
     documents = YAML.parse_stream(File.read(ARGV[0], encoding: "UTF-8")).children
-    documents.each { |document| walk(document) }
     top = documents.first && documents.first.children[0]
+    jobs = []
+    if top.is_a?(Map)
+      top.children.each_slice(2) do |key, value|
+        jobs = value.children.each_slice(2).map(&:last) if text(key) == "jobs" && value.is_a?(Map)
+      end
+    end
+    documents.each { |document| walk(document, jobs) }
     limited = top.is_a?(Map) && top.children.each_slice(2).any? do |key, value|
       text(key) == "permissions" && value.is_a?(Map) && !value.children.empty?
     end
     puts "!1: the workflow does not limit its permissions" unless limited
-  ' "$1"
+  ' "$@"
 }
 
-# check_workflow <workflow file>
+# check_workflow <workflow file> [<permitted call>]
 check_workflow() {
   local file=$1 read found rc=0
   [ -f "$file" ] || fail "$file is not there" || return 1
   check_push "$file" || rc=1
-  read=$(parsed "$file") || fail "$file does not parse as YAML" || return 1
+  read=$(parsed "$@") || fail "$file does not parse as YAML" || return 1
   found=$(grep -v '^!' <<<"$read" | search)
   [ -z "$found" ] || fail "$file can send or keep an image: $found" || rc=1
   found=$(grep '^!' <<<"$read" || true)
@@ -260,7 +272,8 @@ check_workflow() {
 
 workflow_and_images() {
   local rc=0
-  check_workflow "$workflow" || rc=1
+  check_workflow "$workflow" "$call" || rc=1
+  check_workflow "$called" || rc=1
   if [ -f "$images" ]; then
     check_push "$images" || rc=1
   fi
@@ -541,9 +554,10 @@ self_test_script() {
   rm "$repo/docs/devices.json"
   expect fail "the gate with no device records" bash "$s"
   cp "$tmp/plain.yml" "$repo/.github/workflows/release.yml"
+  cp "$tmp/plain.yml" "$repo/.github/workflows/t2.yml"
   printf 'true\n' >"$repo/deploy/images.sh"
   expect pass "--workflow" bash "$s" --workflow
-  for file in .github/workflows/release.yml deploy/images.sh; do
+  for file in .github/workflows/{release,t2}.yml deploy/images.sh; do
     cp "$repo/$file" "$tmp/kept"
     printf '      - run: docker push x/y\n' >>"$repo/$file"
     expect fail "--workflow with a push in $file" bash "$s" --workflow
@@ -553,7 +567,7 @@ self_test_script() {
 }
 
 self_test() {
-  local r="$tmp/record" line
+  local r="$tmp/record" w line
   bad=0
   expect fail "no record" check_name "$r"
   signed "$r" clear "A Person" 2030-01-31
@@ -601,6 +615,36 @@ self_test() {
   images=$tmp/none.sh expect pass "no images.sh" workflow_and_images
   self_test_workflow
   self_test_push
+
+  # The one call of release.yml.
+  w=$tmp/case.yml
+  { cat "$tmp/plain.yml" && printf '    uses: %s\n' "$call"; } >"$w"
+  expect pass "the call of t2.yml" check_workflow "$w" "$call"
+  expect fail "a call from the called workflow" check_workflow "$w"
+  { cat "$tmp/plain.yml" && printf '  a:\n    uses: x\n'; } >"$w"
+  expect fail "the call of x with no permitted call" check_workflow "$w"
+  for line in '    uses: ./.github/workflows/ci.yml' '    uses: a/b/.github/workflows/t2.yml@v1' \
+    '    secrets: inherit' "      - uses: $call" "    uses: ${call%.yml}" $'  a:\n    uses: x' \
+    "job: {a: {uses: $call}}" "x-jobs: {a: {uses: $call}}" "jobs-x: {a: {uses: $call}}"; do
+    { cat "$tmp/plain.yml" && printf '%s\n' "$line"; } >"$w"
+    expect fail "release workflow with '$line'" check_workflow "$w" "$call"
+  done
+  { cat "$tmp/plain.yml" && printf '    uses: %s\n  other:\n    runs-on: x\n' "$call"; } >"$w"
+  expect pass "the call in the first of two jobs" check_workflow "$w" "$call"
+  { cat "$tmp/plain.yml" && printf '  other:\n    uses: %s\n' "$call"; } >"$w"
+  expect pass "the call in the second of two jobs" check_workflow "$w" "$call"
+  for line in "$call a/b@v1" "a/b@v1 $call"; do
+    { cat "$tmp/plain.yml" && printf '  a:\n    uses: %s\n  b:\n    uses: %s\n' "${line% *}" "${line#* }"; } >"$w"
+    expect fail "calls of '$line'" check_workflow "$w" "$call"
+  done
+  { cat "$tmp/plain.yml" && printf 'defaults:\n  a:\n    uses: %s\n' "$call"; } >"$w"
+  expect fail "the call outside the jobs" check_workflow "$w" "$call"
+  printf 'permissions:\n  contents: read\njobs:\n- a\n- uses: %s\n' "$call" >"$w"
+  expect fail "jobs that are a list" check_workflow "$w" "$call"
+  { cat "$tmp/plain.yml" && printf '      - run: docker push x/y\n'; } >"$w"
+  called=$w expect fail "push in the called workflow" workflow_and_images
+  workflow=$w called=$tmp/plain.yml \
+    expect fail "push in the release workflow" workflow_and_images
 
   self_test_devices
   self_test_script

@@ -1,0 +1,120 @@
+name: t2
+
+# Owned by the integrator agent. The T2 jobs, one definition for ci.yml and
+# release.yml (D-57). ci/release-check.sh guards this file (G-32).
+#   checks  audit of the dependencies and licences, secret scan
+#   stack   the images and the tests of the stack (G-25, D-56)
+# Coverage, mutation testing and the browser test: not yet.
+# The repository is public. No job has a secret or a write permission, and no
+# step sends an image to a registry or keeps one as an artifact.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The tools of the audit (G-19).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+
+      - name: Install cargo-deny and uv
+        env:
+          DENY: cargo-deny-0.22.3-x86_64-unknown-linux-musl
+          DENY_SHA256: f035cdae94653ba549241b4ef9e442b35649e9f7f5c1ee462381571763a9ff8c
+          UV: uv-x86_64-unknown-linux-gnu
+          UV_SHA256: 8681d8921e7d520fb368991dcf5f9c1905b80f5bf2a265a0ed085c8d8e342477
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/EmbarkStudios/cargo-deny/releases/download/0.22.3/$DENY.tar.gz"
+          curl -sSfLO "https://github.com/astral-sh/uv/releases/download/0.12.6/$UV.tar.gz"
+          printf '%s  %s.tar.gz\n' "$DENY_SHA256" "$DENY" "$UV_SHA256" "$UV" | sha256sum -c -
+          tar -xzf "$DENY.tar.gz" -C bin --strip-components=1 "$DENY/cargo-deny"
+          tar -xzf "$UV.tar.gz" -C bin --strip-components=1 "$UV/uv"
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+
+      - name: Audit of the dependencies and licences
+        run: bash ci/audit.sh
+
+      - name: Secret scan (full history)
+        env:
+          VERSION: 8.30.1
+          SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v$VERSION/gitleaks_${VERSION}_linux_x64.tar.gz"
+          echo "$SHA256  gitleaks_${VERSION}_linux_x64.tar.gz" | sha256sum -c -
+          tar -xzf "gitleaks_${VERSION}_linux_x64.tar.gz" gitleaks
+          ./gitleaks git --redact --no-banner "$GITHUB_WORKSPACE"
+
+  stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+
+      - name: Cache of the test programs
+        uses: actions/cache@v4
+        with:
+          path: .devteam/cache/tools
+          key: tools-${{ runner.os }}-${{ hashFiles('ci/tools.lock') }}
+
+      # The pins are those of ci.yml. The scripts below are of later steps.
+      - name: Install the toolchains
+        env:
+          UV: uv-x86_64-unknown-linux-gnu
+          UV_SHA256: 8681d8921e7d520fb368991dcf5f9c1905b80f5bf2a265a0ed085c8d8e342477
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          pushd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/astral-sh/uv/releases/download/0.12.6/$UV.tar.gz"
+          printf '%s  %s.tar.gz\n' "$UV_SHA256" "$UV" | sha256sum -c -
+          tar -xzf "$UV.tar.gz" -C bin --strip-components=1 "$UV/uv"
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+          popd
+          rustup toolchain install
+          bash ci/tools.sh
+
+      # The images stay on the runner, which is discarded after the job.
+      - name: Make the images
+        run: |
+          if [ -f deploy/images.sh ]; then
+            bash deploy/images.sh
+          else
+            echo "::notice::No images: deploy/images.sh is not there yet"
+          fi
+
+      - name: Tests of the stack (G-25)
+        run: |
+          set -euo pipefail
+          ran=0
+          if [ -f tests/stack/run.sh ]; then
+            bash tests/stack/run.sh
+            ran=1
+          fi
+          for test in deploy/tests/devices.sh deploy/tests/cluster.sh; do
+            if [ -f "$test" ]; then
+              bash "$test" --run
+              ran=1
+            fi
+          done
+          [ "$ran" -eq 1 ] || echo "::notice::No tests of the stack yet"
