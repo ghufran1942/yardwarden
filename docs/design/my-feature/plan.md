@@ -46,7 +46,6 @@
 | From build step 6 | Tests with a few users | S1-R312 |
 | Before the release | A logo in place of the temporary icon of W19 | S1-X44, A6 |
 | Before the release | Name check, user test with 5 persons, tests on all devices with new records for the version of the release | S1-R322, S1-C76, S1-R319, G-C8 |
-| Not decided; before the name check | Decide the protection of `docs/release/name-check.md`. Proposed: put the file in `.devteam/protected` and in `LAND_HOLD`. Until then nothing enforces that a person writes it. No step depends on the answer | R-655, G-C10 |
 
 ## Chains
 

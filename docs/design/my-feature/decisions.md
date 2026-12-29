@@ -406,7 +406,7 @@ The architect made these choices. D13 to D16 are the decisions of the user for t
 
 ## Revision 3: gaps found during the guardrails chain (2026-12-28)
 
-The architect made these choices. The user has not decided G-C10 yet.
+The architect made these choices. The user decided G-C10 on 2026-12-28.
 
 **G-C1. Other routes of built SQL text** (closes Z31)
 - In `crates/store/clippy.toml`, ban these:
@@ -494,10 +494,10 @@ The architect made these choices. The user has not decided G-C10 yet.
 - Plan: new step Z42. G-32 changes.
 
 **G-C10. Name check record** (closes Z19, R-655)
-- The user decides the protection of `docs/release/name-check.md`. Until then, the rule is the sentence in `docs/release/README.md`, and nothing enforces it.
-- Proposed: put the file in `.devteam/protected` and in `LAND_HOLD`. The main session makes that commit only after the user agrees.
-- No plan step depends on the answer.
-- Plan: no step. G-33 states the present limit. The table "Work of a person" gets this decision.
+- The user agreed: `docs/release/name-check.md` is in `.devteam/protected` and in `LAND_HOLD`.
+- Effect: the hook refuses an edit by a subagent with the edit tools, and a chain that changes the file waits for `/devteam:land`.
+- Limit: this does not prove who signed the record. Agents commit with the Git name of the user, and a shell command can still write the file.
+- Plan: no step. G-33 states the protection and its limit.
 
 ### Plan rows
 
