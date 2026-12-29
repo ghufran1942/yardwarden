@@ -1,6 +1,6 @@
 # Requirements: my-feature
 
-`D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11` and `G-B1` to `G-B20` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
+`D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20` and `G-C1` to `G-C10` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
 "Set clock" is a test clock that the test moves. "Fixture" is a small file in `tests/fixtures/`.
 A table column with a number and "start value" is a default that the user can change.
 
@@ -91,7 +91,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-110 | The AMD adapter must decode with VA-API and run models with ONNX Runtime and ROCm. | S1-I39 | As R-106 |
 | R-111 | The Coral, Hailo and Rockchip adapters must run converted models with the vendor runtime and decode on the host. | S1-I40 | As R-106, one suite run for each |
 | R-112 | An adapter must convert the ONNX master file to the device format when necessary and keep the result. | S1-R182, S1-I21 | The first load writes the converted file; the second load reads it; a changed SHA-256 converts again |
-| R-113 | An adapter must be marked experimental until a person records a test on the real device. | S1-R292 | With no entry in `docs/devices.json` the report has `experimental` true and the hub shows the mark |
+| R-113 | An adapter must be marked experimental until a person records a test on the real device. | S1-R292, G-C8 | `docs/devices.json` has the format of `architecture.md`. The report has `experimental` true for an adapter in the list `experimental`, also with a `pass` record; for one with no record; and for one with only `fail` records. It is false for an adapter that is not in the list and has a `pass` record. The hub shows the mark. The first file has all nine adapters in `experimental` |
 | R-114 | Each device must be within 2 mAP points of the reference device on the same test video. | S1-C03, S1-R185, S1-R298 | The device test compares the mAP of the adapter with the CPU adapter; a difference above 2.0 points refuses the converted model |
 | R-115 | An adapter with no support for RF-DETR must still offer a YOLO-type model. | S1-X24 | Each adapter report has `yolo26` or `yolox` in its families |
 
@@ -411,8 +411,8 @@ A table column with a number and "start value" is a default that the user can ch
 | R-522 | The event page must show the reason, the path, the zone, the rule and the score, with buttons for "Correct", "False alert", save and rule test. | S1-R66, S1-R268, S1-R21 | Each button calls its route; the refused save shows the text of `saved_space_full` |
 | R-523 | The rule test page must show the three lists with clips and the accept and reject buttons. | S1-R261, S1-R264, S1-R265, S1-R75 | The page shows the counts and one row for each alert; accept calls the route one time |
 | R-524 | The setup wizard must lead a new user from no camera to a test alert. | S1-R40, S1-R255, S1-C14 | The six steps in order; back keeps the entries; a failed step shows what to do |
-| R-525 | The pages must work as an app on a phone with alerts, live view, playback, modes and talk. | S1-R43, S1-R269, S1-R76 | The manifest and service worker pass the install check; a push message opens its event; pages fit a width of 360 pixels. T2 in Chromium with a fake API: the live, playback, modes and alerts pages load at 360 pixels with no scroll to the side, and the service worker is active |
-| R-526 | The alert settings page must say that phone alerts need a secure address and that an iPhone needs the Home Screen step. | S1-X31, D6 | On an HTTP address the push button is off with this text; the wizard has the step for a VPN name or a domain |
+| R-525 | The pages must work as an app on a phone with alerts, live view, playback, modes and talk. | S1-R43, S1-R269, S1-R76 | The manifest and service worker pass the install check; a push message opens its event; pages fit a width of 360 pixels. T2 in Chromium with a fake API: the live, playback, modes and alerts pages load at 360 pixels with no scroll to the side, the service worker is active, and the install check of the browser gives no error |
+| R-526 | The alert settings page must say that phone alerts need a secure address and that an iPhone needs the Home Screen step, and must send the present push subscription of the browser to the hub. | S1-X31, D6, G-C3 | On an HTTP address the push button is off with this text; the wizard has the step for a VPN name or a domain. When the browser has a subscription, each load of the page sends it one time to `/api/v1/alerts/subscriptions`; after the push service replaced it, the next load sends the new one. With no subscription the page sends nothing |
 | R-527 | The talk button must send the voice only while the user holds it. | S1-R270, S1-R271, S1-X33 | Press starts, release stops; the microphone is asked for only on a secure address |
 | R-528 | The settings pages must show what a setting does before the save. | S1-R122, S1-R212, S1-X26, A11, A36 | Recording: space and days; rate: load and stream rate; mode `off`: the text of A11; switch time above 5 s: a warning |
 | R-529 | The model pages must show choice, comparison, labels, jobs, approval and rollback. | S1-R65, S1-R80, S1-R82 | Each action calls its route; a box can be drawn, moved and deleted |
@@ -481,7 +481,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-633 | One camera must run at 5 frames per second on a 4-core CPU. | S1-C01, D3 | T3 on the reference hub: YOLO26 nano reaches 5.0 or more full frames per second for 10 minutes with recording on |
 | R-634 | The time targets of the pipeline must hold. | S1-C46, S1-C47, S1-C48 | T3: camera to frame 0.5 s or less, frame to track 0.3 s or less, at the 95th percentile |
 | R-635 | The user test must have a form and a limit of 10 minutes for the setup. | S1-C14, S1-C76 | `docs/testing/user-test.md` has the steps, the times and the places where a user stopped |
-| R-636 | Each device must have a test record. | S1-R319, S1-R08, S1-R324 | `docs/devices.json` lists each adapter with date, version and result; the release check fails while version 1.0 lists an adapter with no record and no experimental mark |
+| R-636 | A release must have a passed test record, for its major and minor version, of each adapter that is not in the list `experimental` of `docs/devices.json`. | S1-R319, S1-R08, S1-R324, G-C8 | Format test: `docs/devices.json` has the format of `architecture.md`; a name that is not a folder in `crates/adapters/`, or a `pass` with a `map_difference` of 2.1, is refused. The gate of a `v*` tag compares with the version in `Cargo.toml`. For version 1.0.0 it stops with no file; with a file that does not parse; and for an adapter that is not in the list and has no record, only a `fail` record, or only a `pass` record of 0.9.0. It goes on when each adapter is in the list or has a `pass` record of 1.0.0 or 1.0.3 |
 
 ## Z Repository and release
 
@@ -491,7 +491,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-651 | The core must have no vendor library. | S1-X01, S1-X07, S1-X21, S1-R51 | The architecture test fails when a vendor crate is added to a core crate |
 | R-652 | All parts must have one version number. | S1-R295, D-37 | The architecture test fails when one of the three version files differs |
 | R-653 | The repository must have no model weights and no Frigate+ models. | S1-X46 | The architecture test fails for a tracked `.onnx` file out of `tests/fixtures/` |
-| R-654 | Each build step must end with a private build that passes the tests. | S1-R306, S1-R294, D-56 | A tag `build-<n>` starts a CI job that makes the images and runs T2; the workflow has no step that sends an image to a registry or keeps one as an artifact |
+| R-654 | Each build step must end with a private build that passes the tests. | S1-R306, S1-R294, D-56, D-57 | A tag `build-<n>` starts `release.yml`, which runs T1 and calls `t2.yml`. `t2.yml` has all T2 jobs: audit, secret scan, coverage, mutation testing, the PostgreSQL store tests, the images with their stack tests, and the browser test. `ci.yml` calls the same file. `ci/release-check.sh --workflow` passes; it fails when `release.yml` or `t2.yml` has a step that sends an image to a registry or keeps an artifact, and when `release.yml` calls another workflow. With no changed file against `origin/dev`, the mutation test says so and passes |
 | R-655 | The release check must fail until the trademark check has a record. | S1-R322, S1-X44, A6 | With no `docs/release/name-check.md` signed by a person, the release job stops |
 | R-656 | Known vulnerable or refused dependencies must stop the landing. | S1-X43 | A test dependency with a refused licence fails the T2 job; a second advisory for Pillow fails it, and GHSA-rr9w-vmjp-9cg9 does not |
 | R-657 | A package with a proprietary licence must be permitted by name only, and only in the extra `train` of the worker. | D13, S1-X43 | The audit reads all of `worker/uv.lock` and installs nothing; the 15 NVIDIA packages and `cuda-toolkit` pass; a new name with the same licence fails; one of the 16 names outside `train` fails; no image file in `deploy/` installs `train` |
@@ -642,9 +642,10 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-580 to R-585, R-596, R-599 | no recording path: the installer asks | D | port in use: the installer names it | second install: update | n/a | a stopped install can run again | paths with spaces work | n/a | x86, ARM, Mac |
 | R-586 to R-595, R-597, R-598 | n/a | wrong code: refused | code valid 10 minutes | D | user order | a failed join leaves no device row | n/a | D | cluster off and on; hot, warm, off |
 | R-620, R-621, R-622, R-624 | clip with no motion: no event | damaged clip: error with its name | n/a | D | D | D | D | D | T1 and T2 |
+| R-636 | no file: the gate stops; no records and all adapters in `experimental`: it goes on | file does not parse, unknown adapter or other `result`: refused | `map_difference` of exactly 2.0: pass | two records of one adapter: one good `pass` is sufficient | the order of the records has no effect | n/a | names as text | `version` compared by major and minor number; `date` is a calendar day | `build-*` tag: no gate; `v*` tag: gate |
 | R-623, R-631 | no data: exit 2 | D | exact limits pass or fail as the row says | n/a | n/a | n/a | n/a | days of 24 h from the start | n/a |
 
-Requirements with `n/a` in all classes, because they take no input and change no state, or are measured at T3: R-035, R-135, R-270, R-273, R-281, R-282, R-286, R-309, R-323, R-325, R-338, R-339, R-351, R-356, R-357, R-389, R-411, R-453, R-461, R-494, R-625 to R-630, R-632 to R-636, R-650 to R-657.
+Requirements with `n/a` in all classes, because they take no input and change no state, or are measured at T3: R-035, R-135, R-270, R-273, R-281, R-282, R-286, R-309, R-323, R-325, R-338, R-339, R-351, R-356, R-357, R-389, R-411, R-453, R-461, R-494, R-625 to R-630, R-632 to R-635, R-650 to R-657.
 
 ## S1 items met by other rows
 
