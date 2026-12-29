@@ -1,6 +1,6 @@
 # Requirements: my-feature
 
-`D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13` and `G-D1` to `G-D12` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
+`D0` to `D17`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12` and `G-E1` to `G-E20` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
 "Set clock" is a test clock that the test moves. "Fixture" is a small file in `tests/fixtures/`.
 A table column with a number and "start value" is a default that the user can change.
 
@@ -8,8 +8,8 @@ A table column with a number and "start value" is a default that the user can ch
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-001 | A detection must have the shape label, score and box, with box values from 0 to 1 of the full low-resolution frame. | S1-I32, A16 | JSON `{"label":"person","score":0.9,"box":{"left":0.1,"top":0.2,"right":0.3,"bottom":0.6}}` parses and prints the same; `left` 0.4 with `right` 0.3, or `top` -0.1, gives `Problem` code `invalid_box` |
-| R-002 | A label must be a lower-case COCO name or a name that a model manifest lists. | A16, D-20 | `person` and `package` parse; `Person` and an empty text give `invalid_label` |
+| R-001 | A detection must have the shape label, score and box, with box values from 0 to 1 of the full low-resolution frame. | S1-I32, A16, G-E3 | JSON `{"label":"person","score":0.9,"box":{"left":0.1,"top":0.2,"right":0.3,"bottom":0.6}}` parses and prints the same; `left` 0.4 with `right` 0.3, or `top` -0.1, gives `Problem` code `invalid_box`. `left` 0.1 with `right` 0.1000001 gives `invalid_box`, because both print as 0.1; each accepted box reads its own JSON and prints it the same |
+| R-002 | A label must have 1 to 64 characters: lower-case ASCII letters, digits, `-`, `_`, and single spaces between words. | A16, G-E1, G-E2 | All 80 COCO names, `package`, `license_plate` and `zzz` parse and print the same. `Person`, ` person`, `person `, `traffic  light` with two spaces, a tab, `é` and an empty text give `invalid_label`. No name is changed |
 | R-003 | Each message must parse when it has unknown fields. | S1-R179, D-37 | Each sample message with an added field `x_new` parses to the same value |
 | R-004 | An event ID must be the same for the same camera and track start time on each device. | S1-X48, D-8 | Two calls with camera `018f0000-0000-7000-8000-000000000001` and start 1,000,000 give equal IDs; start 1,000,001 gives a different ID |
 | R-005 | A secret must never print its value. | S1-X39 | `Debug`, `Display` and JSON log output of `Secret("abc")` are `[redacted]` |
@@ -19,6 +19,10 @@ A table column with a number and "start value" is a default that the user can ch
 | R-009 | The camera settings must have the recording mode, rolling window, full quality, NAS storage and double recording with the S1 defaults. | S1-I09, S1-C16, S1-I10, S1-I30, S1-I31 | A new camera has `continuous`, 15 days, `all_days`, `off`, `off`; windows of 0 and 366 days give `out_of_range`; 1 and 365 parse |
 | R-010 | The motion focus settings must have the S1 options and defaults. | S1-I44, S1-I45, S1-I46, S1-C57 | Defaults are on, `any_motion`, all cameras, 10 s; 4 s and 61 s give `out_of_range`; 5 s and 60 s parse |
 | R-011 | The cluster settings must have the S1 options and defaults. | S1-I23, S1-I24, S1-I25, S1-I26, S1-I27, S1-I28, S1-C35, S1-I29 | Defaults are off, first device, no backup, `warm`, all services, `automatic`, 5 s, `stay`; 2 s and 61 s give `out_of_range` |
+| R-012 | An ID must be read from each UUID text form and print in one form. | G-E5 | `018F0000-0000-7000-8000-000000000001` in upper case, in lower case, with braces, with `urn:uuid:` and with no hyphens gives equal IDs, and each prints as `018f0000-0000-7000-8000-000000000001`. A version 4 ID and the nil ID are read. `x` and an empty text in JSON give `invalid_id` |
+| R-013 | A duration must be finite and not negative. | G-E6 | `Seconds` of -0.1, NaN and infinity give `out_of_range`, also at the start of the error text. `since` from -500,000 to 1,000,000 microseconds gives 1.5 s; equal instants give 0 s; a later instant as `earlier` gives `None`; the smallest to the largest instant gives 1.8446744e13 s, relative tolerance 1e-6 |
+| R-014 | An adapter must get a group as one tensor and give one tensor for each model output. | G-E8 | With a fake adapter: two images (3, 4, 4) give the input (2, 3, 4, 4) with the first image first; images (3, 4, 4) and (3, 4, 8) give `Unsupported`; no image gives an empty list and no model run; a model with two outputs gives two tensors in the order of `output.names[]`, each with 2 as its first dimension |
+| R-015 | Bad JSON must give the code of its fault. | G-E4 | Each row of "Codes of JSON errors" below, with a detection, an ID and a mode as input, gives its code and status. `detail` has the line and the column and never the input value. `fields[]` has the name for an absent field, and is empty when serde does not give the name |
 
 ## R Rules library
 
@@ -64,14 +68,14 @@ A table column with a number and "start value" is a default that the user can ch
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
 | R-080 | A frame or region must be scaled to the model input with its shape kept and the rest filled. | A17, A18 | 640 x 360 into 640 x 640 gives scale 1.0 and pads of 140 above and below; a box maps back within 0.001 |
-| R-081 | The YOLO26 family must decode the end-to-end output of at most 300 rows. | S13-I09, S13-C09, S13-R02, D-20 | A tensor (1, 300, 6) with one row above the limit gives one detection with the correct label and box; other shapes give `unsupported_layout` |
+| R-081 | The YOLO26 family must decode the end-to-end output of at most 300 rows. | S13-I09, S13-C09, S13-R02, D-20 | A tensor (1, 300, 6) with one row above the limit gives one detection with the correct label and box. With 80 labels, a row of class 80 and a box that is out of the image are removed, and the count is 2. Other shapes give `unsupported_layout` |
 | R-082 | The YOLO26 family must decode the dense output with NMS. | S13-I10, S13-R04, S13-X05, A17 | Two boxes of one class with IoU 0.8 give one detection; of two classes give two |
 | R-083 | The RF-DETR family must decode its output with no NMS. | S1-R65, S1-I53, D-20 | A fixture tensor with two queries above the limit gives two detections; boxes given as centre and size become corners |
 | R-084 | The YOLOX family and a user's ONNX file must decode through their manifest layout. | S1-I54, S1-I55, D-20 | Fixture tensors give the expected boxes; a manifest with an unknown layout gives `unsupported_layout` |
 | R-085 | Results below the low score limit of the model must be removed. | S1-R194, S1-R246, A19 | With `score_low` 0.1: 0.09 is removed and 0.1 stays; two models with different limits differ |
 | R-086 | Results with an impossible size for their part of the image must be removed. | S1-R194, A19 | With 200 or more seen heights in a grid cell, a box above 2 times the highest or below half of the lowest (start values) is removed; with fewer than 200 none is removed |
 | R-087 | The pose family must give the 5 face points with their confidence. | S1-R198, S13-I26, A27 | A fixture tensor gives nose, eyes and ears in image values, tolerance 0.001 |
-| R-088 | A manifest must have a licence, a SHA-256 value, a task, a layout and labels. | S1-R241, D7 | A manifest with no `licence` or no `sha256` gives `invalid_manifest` with the field name |
+| R-088 | A manifest must have a licence, a SHA-256 value, a task, a layout and labels. | S1-R241, D7 | A manifest with no `licence` or no `sha256` gives `invalid_manifest` with the field name. A `labels` entry that is not a label of R-002, or that occurs two times, gives `invalid_manifest` with the entry, for example `labels[3]` |
 | R-089 | Vectors must be scaled to length 1 before they are compared by cosine. | S3-D03, S3-R03, S8-D06 | (3, 4) and (6, 8) give 1.0; a zero vector gives `invalid_vector`; tolerance 1e-6 |
 
 ## A Adapters
@@ -118,6 +122,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-146 | The first connection to a hub must accept only the hub whose CA the code names. | D-49, D-55 | TLS test servers, one call each: the hub gives 200; a server of another CA, a certificate for another address, and another key with the real CA certificate in its chain each give `hub_not_trusted`; a refused server gets no secret |
 | R-147 | The kit must have a TLS listener that asks for no client certificate and can have an end time. | D-49, D-55 | A client that trusts the hub CA and has no certificate gets 200 for a given route and 404 for another; with an end time 10 minutes away, a call at 9:59 works and one at 10:00 is refused; with no end time it stays open; an empty bind setting gives no listener; the device listener still refuses this client |
 | R-148 | A join code must have a secret and the fingerprint of the hub CA. | D-49 | Secret bytes 0 to 9 and the CA bytes `test` (ASCII) give `AAAQEAYEAUDAOCAJT6DNBAMIJR6WLGRP5KQMKWWQCU`; this text gives the same parts back, also in lower case and with spaces or `-` between characters; 41 characters, the character `1`, and unused bits that are not 0 give `invalid_join_code`; `Debug` output has no secret |
+| R-149 | Each service program and the program of the device agent must read its settings at the start and stop on a signal. | G-E10, D-42 | For each of the twelve programs: with `YW_BUS_URL` of `http://x` it stops with exit 2 and one log line with `invalid_bus_url`. With the pinned broker on the loopback address it writes one log line `started`; then SIGTERM gives exit 0 |
 
 ## S Store
 
@@ -137,6 +142,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-161 | The store must give the tracks of one camera for a period in time order. | S1-R263, D-34 | A query over 7 days returns chunks in order with no gap at chunk borders |
 | R-162 | The store must keep saved states of events. | S1-X15, S1-X09, D-29 | `save` sets `saved_at`; the automatic cleanup query never returns a saved event |
 | R-163 | The store must keep one row for each push address. | D-58, S1-X31 | The same address two times gives one row, with the keys and the user of the last save; a save with an old address of the same user leaves the new row and not the old one; when the save fails, the old row stays and there is no new one; an old address of another user stays |
+| R-164 | The push subscriptions of a deleted user must go with the user. | G-E12, D-58 | Two users with two subscriptions each: after `delete_user` of one, only the two rows of the other stay. A delete that is rolled back changes nothing. A subscription with an unknown user is refused |
 
 ## V Stream service
 
@@ -234,7 +240,7 @@ A table column with a number and "start value" is a default that the user can ch
 | --- | --- | --- | --- |
 | R-280 | The engine must save the event with its reason before it sends any message. | S1-R167, S1-R199, S1-R34 | With a store that fails, no event message is sent and the save is tried again; with a good store the row exists when the message arrives |
 | R-281 | The engine must give each person a track and publish the active tracks. | S1-R11, S1-R195, A14 | Fixture detections give tracks with stable IDs on `camera/{camera}/tracks` |
-| R-282 | The engine must apply all rules to live detections in real time. | S1-R50, S1-R197 | The fixture track set gives the same events as `yw-ruletest` |
+| R-282 | The engine must apply all rules to live detections in real time. | S1-R50, S1-R197, G-E11 | E16: the live events of the fixture detections have the same IDs, kinds and times as a direct run of `RuleEngine` on the same detections. E02: they are the same as those of `replay` on the tracks that the engine saved. R-051 proves the tool |
 | R-283 | The engine must save the tracks for the rule test. | S1-R263, D-34 | Saved chunks give the same positions, tolerance 0.0001 |
 | R-284 | The engine must continue open events after a restart. | S1-R103, S1-R110 | A restart during an open event and the same person within 30 s give one event |
 | R-285 | A rule or zone change must start with no restart. | S1-R265 | A new settings revision applies to the next frame; open events stay |
@@ -495,7 +501,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-652 | All parts must have one version number. | S1-R295, D-37 | The architecture test fails when one of the three version files differs |
 | R-653 | The repository must have no model weights and no Frigate+ models. | S1-X46 | The architecture test fails for a tracked `.onnx` file out of `tests/fixtures/` |
 | R-654 | Each build step must end with a private build that passes the tests. | S1-R306, S1-R294, D-56, D-57 | A tag `build-<n>` starts `release.yml`, which runs T1 and calls `t2.yml`. `t2.yml` has all T2 jobs: audit, secret scan, coverage, mutation testing, the PostgreSQL store tests, the images with their stack tests, and the browser test. `ci.yml` calls the same file. `ci/release-check.sh --workflow` passes; it fails when `release.yml` or `t2.yml` has a step that sends an image to a registry or keeps an artifact with a command or action of the list in G-C11, and when `release.yml` calls another workflow. With no changed file against `origin/dev`, the mutation test says so and passes |
-| R-655 | The release check must fail until the trademark check has a record. | S1-R322, S1-X44, A6 | With no `docs/release/name-check.md` signed by a person, the release job stops |
+| R-655 | The release check must fail until the trademark check has a record. | S1-R322, S1-X44, A6, G-E20 | With no `docs/release/name-check.md` signed by a person, the release job stops. The record has exactly one line that starts with each of `Name:`, `Result:`, `Signed-by:` and `Date:`. A record with `Result: clear` and `Result: conflict`, with two lines `Signed-by:`, or with the signer `TODO` and a blank after it is refused. Two names on one line `Signed-by:` pass |
 | R-656 | Known vulnerable or refused dependencies must stop the landing. | S1-X43 | A test dependency with a refused licence fails the T2 job; a second advisory for Pillow fails it, and GHSA-rr9w-vmjp-9cg9 does not |
 | R-657 | A package with a proprietary licence must be permitted by name only, and only in the extra `train` of the worker. | D13, S1-X43 | The audit reads all of `worker/uv.lock` and installs nothing; the 15 NVIDIA packages and `cuda-toolkit` pass; a new name with the same licence fails; one of the 16 names outside `train` fails; no image file in `deploy/` installs `train` (G-C13); `deploy/worker/install.sh` may install it |
 
@@ -506,18 +512,19 @@ A row above wins over this table.
 | Class | Default |
 | --- | --- |
 | Error text | A `Problem`: `type` = `https://yardwarden.invalid/problems/<code>`, `title`, `status`, `detail`, `fields[]`. The code is snake case. `detail` is one sentence that names the field and the permitted values. Libraries return an enum variant with the same code |
-| Status for errors | Shape 400, value 422, state conflict 409, not known or not permitted to know 404, too large 413, wrong type 415 |
+| Status for errors | Shape 400, value 422, state conflict 409, not known or not permitted to know 404, too large 413, wrong type of content 415 |
+| Codes of JSON errors | The table below. A row above wins, for example `invalid_zone` for a zone |
 | Ordering | Lists go from the newest to the oldest by time. Timelines, tracks and files go from the oldest to the newest |
 | Ties | Equal times are ordered by ID, in rising text order |
-| Empty and missing input | An empty list gives an empty result and no error. A missing necessary field gives `missing_field`. An empty text counts as missing. A missing optional field gets its default. `null` counts as missing |
-| Absent object | 404 `not_found` with the ID. A delete of an absent object gives 404 |
-| Non-finite numbers | NaN and infinite values are refused with `out_of_range` at each boundary |
+| Empty and missing input | An empty list gives an empty result and no error. A missing necessary field gives `missing_field`. An empty text counts as missing; a label or an ID that is empty gives its own code. A missing optional field gets its default. `null` counts as missing |
+| Absent object | 404 `not_found` with the ID in its printed form. A delete of an absent object gives 404. Bad ID text in a path gives 404 `not_found`, and `detail` does not have the text |
+| Non-finite numbers | NaN and infinite values are refused with `out_of_range` at each boundary. Exception: a tensor accepts them, and its reader removes the row (G-E8). JSON has no such value; `1e999` gives `invalid_json` |
 | Out of range | Refuse with `out_of_range`, the field and the limits. No value is changed silently |
 | Limits are inclusive | A stated limit is a permitted value |
 | Names | Camera, zone and person names: 1 to 64 characters after the spaces at both ends are removed, unique in their kind, compared with no case |
-| IDs and paths | IDs as in `architecture.md`. File paths come from IDs and times only, never from a name |
+| IDs and paths | IDs as in `architecture.md`, compared as values and printed in lower case with hyphens. File paths come from IDs and times only, never from a name |
 | Export file names | ASCII letters, digits, `-` and `_`; other characters become `_` |
-| Precision | Coordinates and scores: 32-bit float, compared with tolerance 0.001. JSON prints at most 6 decimals. Sizes: bytes as integer; pages show powers of 1000 |
+| Precision | Coordinates and scores: 32-bit float, compared with tolerance 0.001. JSON prints at most 6 decimals; values that are equal after this rounding are equal for the checks of boxes and zones. Sizes: bytes as integer; pages show powers of 1000 |
 | Rounding | Half away from zero in pages; down for days, counts and rates |
 | Overflow | A sum that does not fit is refused with `out_of_range` |
 | Error behaviour, network | Try again with waits of 1, 2, 4, 8, then 10 s with no end; a permanent answer (4xx) is not tried again |
@@ -535,6 +542,20 @@ A row above wins over this table.
 | Feature is off | The route gives 409 `feature_off`; the page shows how to turn it on |
 | Log | One line for each refused input at level `warn` with the code, no input value |
 
+Codes of JSON errors (G-E4; the rows with a note are defaults of this file):
+
+| Input | Code | Status |
+| --- | --- | --- |
+| Not JSON, cut or empty text, `1e999`, invalid UTF-8 | `invalid_json` | 400 |
+| Wrong type, field two times, each other fault of the shape | `invalid_type` | 400 |
+| Field absent, or `null` for a necessary field | `missing_field` | 400 |
+| Bad ID text in a body or a message | `invalid_id` | 422 |
+| Value whose error text starts with `<code>: ` | that code | 422 |
+| Unknown name in a fixed list, for example the mode `zzz` (note) | `unknown_value` | 422 |
+| Whole number that its type cannot hold, for example -1 or 300 for 0 to 255 (note) | `out_of_range` | 422 |
+
+Limit: a number in place of a name of a fixed list gives `invalid_json`, because `serde_json` reports a syntax fault.
+
 ## Edge cases
 
 Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds and overflow; **Dup** duplicates and repeats; **Ord** ordering and ties; **Part** partial failure; **Enc** encoding and escaping; **Time** time zone and precision; **Mode** operating modes.
@@ -542,13 +563,16 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 
 | Requirement | 0 | Inv | Lim | Dup | Ord | Part | Enc | Time | Mode |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| R-001 | a box with zero width: `invalid_box` | NaN: `out_of_range` | 0.0 and 1.0 are permitted | n/a | n/a | n/a | n/a | n/a | n/a |
-| R-002 | empty: `invalid_label` | space or control character: `invalid_label` | 64 characters permitted, 65 refused | n/a | n/a | n/a | ASCII only | n/a | n/a |
-| R-003 | `{}` gives `missing_field` | text that is not JSON: error with topic | D | n/a | field order has no effect | n/a | D | n/a | n/a |
-| R-004 | time 0 permitted | n/a | negative time permitted | same input, same ID | n/a | n/a | n/a | microseconds | same in cluster mode |
+| R-001 | a box with zero width, also after rounding to 6 decimals: `invalid_box` | NaN: `out_of_range`; text that is not JSON: `invalid_json`; wrong type: `invalid_type` | 0.0 and 1.0 are permitted | n/a | n/a | n/a | n/a | 6 decimals | n/a |
+| R-002 | empty: `invalid_label` | capital letter, control character, space at the start or end, two spaces together: `invalid_label` | 64 characters permitted, 65 refused | n/a | n/a | n/a | ASCII only | n/a | n/a |
+| R-003 | `{}` gives `missing_field` | text that is not JSON: `invalid_json` with the topic | D | n/a | field order has no effect | n/a | D | n/a | n/a |
+| R-004 | time 0 permitted | bad camera ID text: `invalid_id` (R-012) | negative time permitted | same input, same ID | n/a | n/a | the text form of the camera ID has no effect | microseconds | same in cluster mode |
 | R-005 | empty secret prints `[redacted]` | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| R-006, R-007 | no points: `invalid_zone` | crossing polygon sides: `invalid_zone` | point at 0 or 1 permitted; 65 points refused | two equal neighbour points become one | the point order is kept | n/a | D | n/a | n/a |
+| R-006, R-007 | no points: `invalid_zone` | crossing polygon sides: `invalid_zone` | point at 0 or 1 permitted; 65 points refused | two neighbour points that are equal after rounding to 6 decimals become one | the point order is kept | n/a | D | n/a | n/a |
 | R-008, R-009, R-010, R-011 | 0 refused | text for a number: `invalid_type` | limits in the row | two equal backup devices: `duplicate_device` | the backup order is kept | n/a | n/a | n/a | n/a |
+| R-012, R-015 | empty ID text: `invalid_id`; empty body: `invalid_json` | the rows of "Codes of JSON errors" | nil ID and the largest ID are read | field two times: `invalid_type` | n/a | n/a | invalid UTF-8: `invalid_json`; upper case and lower case are equal | n/a | n/a |
+| R-013 | 0 s permitted | NaN, infinite, negative: `out_of_range` | smallest to largest instant: no overflow | n/a | wrong order: `None` | n/a | n/a | microseconds | n/a |
+| R-014 | no image: empty list, no model run | NaN in an image: accepted | n/a | two equal images: two rows | images in the order of the group | unequal shapes: no model run | n/a | n/a | n/a |
 | R-020, R-021 | no detections: tracks stay lost | a NaN score is removed and counted | score exactly 0.1 is low, exactly 0.6 is low | two equal boxes: one match, one new track if above 0.6 | equal IoU: the older track gets the match | n/a | n/a | equal frame times: the second frame is ignored | all labels, matched in their own label |
 | R-022, R-024 | one frame only: speed 0, no direction | D | time gap above 2 s: match by place only | n/a | frames out of order are ignored | n/a | n/a | microseconds | 5, 15 and 30 frames per second |
 | R-023 | n/a | n/a | exactly 30.0 s: same track | two persons near: the nearest gets the track | equal distance: the older track | n/a | n/a | time from the last seen frame | n/a |
@@ -568,10 +592,10 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-051 | empty file: no output, exit 0 | bad line: exit 2 with the line number | n/a | n/a | output in time order | no output after an error | UTF-8 | D | n/a |
 | R-052, R-053 | no vector: no join | n/a | exactly 30 s and exactly the limit: join | n/a | two matches: the higher similarity | n/a | n/a | D | feature off: no join |
 | R-080 | zero size: `out_of_range` | n/a | 7680 pixels at most | n/a | n/a | n/a | n/a | n/a | odd sizes: pad difference of 1 pixel right and below |
-| R-081 to R-084 | zero rows: empty list | NaN row removed and counted | box out of the image is cut at the edge | equal boxes: as the row says | results from the highest score | n/a | n/a | n/a | each layout |
+| R-081 to R-084 | zero rows: empty list | NaN row, or class number that is not in `labels[]`: removed and counted | box over the edge is cut there; no area after the cut: removed and counted | equal boxes: as the row says | results from the highest score | n/a | n/a | n/a | each layout |
 | R-085, R-086 | empty list: empty list | D | equal to the limit stays | n/a | order kept | n/a | n/a | n/a | n/a |
 | R-087, R-089 | no person: empty | NaN refused | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| R-088 | empty labels: `invalid_manifest` | not JSON: `invalid_manifest` | D | a label two times: `invalid_manifest` | label order gives the class number | n/a | D | n/a | n/a |
+| R-088 | empty labels: `invalid_manifest` | not JSON, or a label that R-002 refuses: `invalid_manifest` | D | a label two times: `invalid_manifest` | label order gives the class number | n/a | D | n/a | n/a |
 | R-100 to R-115 | empty group: empty result | damaged model file: `Unsupported` | too little memory: `OutOfMemory` | a second load gives a second model | results in the input order | a failed conversion leaves no file | n/a | frame times rise | device present and absent |
 | R-130, R-131, R-140 | empty payload: ignored and counted | D | payload above 1 MiB refused | QoS 1 repeat: D | order within one topic kept | n/a | UTF-8 topics | n/a | local and MQTT |
 | R-132 | no check yet: `starting`, 503 | n/a | n/a | n/a | n/a | n/a | n/a | set clock | standby: ok with `standby` |
@@ -584,6 +608,7 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-144 | n/a | no token or wrong token: 401 on the internal listener | n/a | n/a | n/a | n/a | n/a | n/a | internal and device listener |
 | R-146, R-148 | empty code: `missing_field` | wrong character: `invalid_join_code` | 41 and 43 characters: `invalid_join_code` | same code, same parts | n/a | server away: tried again with the waits of R-130 until the code ends | upper and lower case, spaces, `-` | n/a | agent and worker |
 | R-147 | n/a | D | the end time is exclusive | second open: the later end time | n/a | an open call at the end time finishes | n/a | set clock | join and worker listener |
+| R-149 | absent or empty setting: its default | bad address: exit 2 with the code | n/a | second signal: no effect | n/a | broker away: the program tries again (R-130), and a signal stops it with exit 0 | n/a | n/a | twelve programs |
 | R-150, R-151 | empty database | file that is not a database: `not_a_database` | n/a | second start: no change | migrations in number order | a failed migration rolls back | n/a | n/a | SQLite and PostgreSQL |
 | R-152, R-153 | event with no trigger refused | D | reason 1,000 characters | D | revisions rise | D | quotes and `%` in names are kept | microseconds kept | both databases |
 | R-154, R-155, R-161 | no rows: empty list | end before start: `out_of_range` | D | D | oldest first | D | n/a | a file that overlaps the period border is in | both databases |
@@ -591,6 +616,7 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-158 | empty password refused | D | password 12 to 256 characters | equal user name: `name_taken` | n/a | D | names in Unicode NFC | D | n/a |
 | R-159, R-160 | D | D | D | D | D | D | D | D | both databases |
 | R-163 | no row: empty list | D | D | the same save two times: one row | D | both changes or none | the address is compared byte for byte | n/a | both databases |
+| R-164 | user with no subscription: only the user goes | unknown user: refused | n/a | second delete: `not_found` | n/a | both deletes or none | n/a | n/a | both databases |
 | R-180, R-187 | no low address: `no_low_stream` | bad address: `invalid_address` | port 1 to 65535 | same address two times: `camera_exists` | n/a | one good stream: result for each | password characters are escaped in the URL | n/a | RTSP and ONVIF |
 | R-181 to R-185 | stream with no frame: `stale_frame` | n/a | waits as in the row | n/a | n/a | n/a | n/a | a camera clock in the past: hub time used | n/a |
 | R-186, R-188, R-189 | none found: empty list | damaged answer ignored | 5 s search | one device with two answers: one row | by address | talk ends when the connection ends | n/a | n/a | guest: talk refused |
@@ -649,9 +675,10 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-586 to R-595, R-597, R-598 | n/a | wrong code: refused | code valid 10 minutes | D | user order | a failed join leaves no device row | n/a | D | cluster off and on; hot, warm, off |
 | R-620, R-621, R-622, R-624 | clip with no motion: no event | damaged clip: error with its name | n/a | D | D | D | D | D | T1 and T2 |
 | R-636 | no file: the gate stops; no records and all adapters in `experimental`: it goes on; empty `device` or `tester`: refused | file does not parse, unknown adapter, other `result`, other or absent key: refused | `map_difference` of 0 and of exactly 2.0: pass; below 0: refused | two records of one adapter: one good `pass` is sufficient | the order of the records has no effect | n/a | names as text | `version` compared by major and minor number; `date` is a calendar day | `build-*` tag: no gate; `v*` tag: gate |
+| R-655 | no file or an empty file: the gate stops | other name, other result, other date format: refused | n/a | two lines for one field: refused | the order of the lines has no effect | n/a | a blank after `TODO`: refused; CR at the end of a line is ignored | `YYYY-MM-DD` | `build-*` tag: no gate; `v*` tag: gate |
 | R-623, R-631 | no data: exit 2 | D | exact limits pass or fail as the row says | n/a | n/a | n/a | n/a | days of 24 h from the start | n/a |
 
-Requirements with `n/a` in all classes, because they take no input and change no state, or are measured at T3: R-035, R-135, R-270, R-273, R-281, R-282, R-286, R-309, R-323, R-325, R-338, R-339, R-351, R-356, R-357, R-389, R-411, R-453, R-461, R-494, R-625 to R-630, R-632 to R-635, R-650 to R-657.
+Requirements with `n/a` in all classes, because they take no input and change no state, or are measured at T3: R-035, R-135, R-270, R-273, R-281, R-282, R-286, R-309, R-323, R-325, R-338, R-339, R-351, R-356, R-357, R-389, R-411, R-453, R-461, R-494, R-625 to R-630, R-632 to R-635, R-650 to R-654, R-656, R-657.
 
 ## S1 items met by other rows
 
