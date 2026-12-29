@@ -5,8 +5,13 @@ Keep this file short. It is a map; details live in the files it points to.
 ## Commands
 
 - Full check (t1): `CHECK_T1` in `.devteam/config`. `/devteam:check` runs it; `/devteam:check t0` runs the per-step check.
-- Run the app: none yet (no product code).
-- Run one test: none yet (no tests). The current check covers repository files only and fails on any other file until `.devteam/config` defines checks for it.
+- Both tiers run `ci/check.sh`. A new file type needs a line in it.
+- Test programs (once, needs a network; `ci/tools.lock`): `bash ci/tools.sh`.
+- Run the app: no service does anything yet (each `main` is empty). Web pages, blank so far: `npm --prefix web run dev`.
+- Run one test (install first with a full check):
+  - Rust: `eval "$(bash ci/tools.sh --env)" && cargo nextest run -p <package> --test <file> --locked`
+  - Web: `npm --prefix web test -- src/<file>`
+  - Worker: `uv run --directory worker --no-sync pytest tests/<file>`
 
 ## Where things are
 
@@ -48,4 +53,15 @@ Single stages: `/devteam:design`, `/devteam:build`, `/devteam:integrate`, `/devt
 
 ## Conventions
 
-TODO: language version, formatter, naming, error handling.
+Full rules: `docs/design/<slug>/standards.md` (items `ST-`).
+
+| Topic | Rust | TypeScript (`web/`) | Python (`worker/`) |
+| --- | --- | --- | --- |
+| Version | 1.100.0, edition 2024 (`rust-toolchain.toml`) | TypeScript 5.9, Node 22.16 or later | 3.12 or 3.13 |
+| Format | rustfmt | Prettier | ruff format |
+| Lint and types | Clippy (`Cargo.toml`, `clippy.toml`) | ESLint, `tsc` strict | ruff, `mypy --strict` |
+
+- Shell: `shellcheck`, `shfmt -i 2`.
+- Naming: packages are `yw-<folder>`; adapters are `yw-adapter-<folder>`. A name or a type gives the unit (ST-23). Slow, networked or timing tests start with `t3_` and have `#[ignore]`.
+- Errors: values, not panics; no `unwrap` or `expect` outside tests; no ignored `Result` (ST-03, ST-04). Error types use `thiserror`. HTTP errors are `application/problem+json` (ST-34).
+- Logs: `tracing` with fields; no print statements (ST-31).
