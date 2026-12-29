@@ -25,6 +25,7 @@ Goal: build the system described in `docs/reference`.
 | D14 (Q2 of revision 2) | Cost of the CI checks | Option C: "I made the repo public" | GitHub runners are free for a public repository. No CI budget is necessary. The repository is public before the trademark check, so A6 now applies to the first release only. |
 | D15 (Q3 of revision 2) | Source of actionlint | Option A | `ci/tools.sh` downloads actionlint 1.7.12 from its GitHub release page and checks its SHA-256. The checks run it. |
 | D16 (Q4 of revision 2) | Connection of the training worker | Option A | The connection between the training worker and the hub is always encrypted, also before the user has a secure address. |
+| D17 (2026-12-29) | Limit of changed lines for one step | "let's try the step limit of 600" | `STEP_MAX` becomes 600 changed lines, tests included. It was 400. This is a trial. The integrator changes `.devteam/config`. The plan divides the steps of `skeleton` that are too large for it (G-E16). |
 
 ## Open inputs from the user
 
@@ -828,7 +829,20 @@ The architect made these choices. The rows of `guardrails`, C08 and C09 do not c
 **G-E16. Step sizes** (closes Z19 two rows; C04; C09 estimates)
 - G-14: "`step.sh verify` applies `STEP_MAX` when a step is built. Review corrections go into the commit of their step, and no check measures it again, so a step can become larger. No step is planned above the limit." No step names and no sizes.
 - Estimates of steps that are not built get the factor 1.8, with 2.1 as the high value. Measured: C08 1.56, C09 2.06, together 1.77.
-- Each chain gets a size check with this factor before it starts, and a re-plan if necessary. `types` is first.
+- Each later chain gets a size check with this factor against `STEP_MAX` (D17) before it starts, and a re-plan if necessary. `types` is first.
+- `skeleton`, from C10 on: a step is divided when its probable size is above the limit, or its high value is more than 5% above it. The sizes include the changes of this revision.
+
+| Step | Estimate | Probable | High | Result |
+| --- | --- | --- | --- | --- |
+| C10 | 325 | 585 | 683 | C10 label and score, C18 detection |
+| C13 | 302 | 544 | 634 | C13 tracks and `since`, C19 events and modes |
+| C14 | 365 | 657 | 767 | C14 problem, C20 codes of JSON errors |
+| A20 | 340 | 612 | 714 | A32 report, A20 trait and `TensorBatch` |
+| S24 | 305 | 549 | 641 | S24 save, S27 read |
+| C16 | 295 | 531 | 620 | stays |
+| K28, K29, A30, R24, S22, S23, D16, H53 | 290 | 522 | 609 | stay |
+
+- No two steps are joined. Each pair of neighbours with one subject has a high value above the limit; W31 and W32 have it because `web/src/api/gen/` counts until W02.
 
 **G-E17. Runner image and action versions** (closes Z15, both rows)
 - Decision:
