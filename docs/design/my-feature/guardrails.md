@@ -11,10 +11,10 @@ Tools: cargo, rustfmt, clippy, cargo-nextest, cargo-deny, cargo-llvm-cov, cargo-
 | ID | Invariant | Tier | Mechanism | Exists |
 | --- | --- | --- | --- | --- |
 | G-01 | No file is without a check; no conflict marker; settings files parse (CLAUDE.md) | T0 | `ci/check.sh files` | no |
-| G-02 | ST-01, ST-02, ST-03, ST-04, ST-05, ST-06, ST-07, ST-08, ST-24, ST-25, ST-31, ST-58 for Rust | T0 | rustfmt; clippy with the workspace lint table and `clippy.toml`; archtest `lints` compares the copies of both | no |
-| G-03 | ST-17 bound parameters | T0 | clippy `disallowed_macros`, `disallowed_methods`, `disallowed_types` in `crates/store/clippy.toml` | no |
+| G-02 | ST-01, ST-02, ST-03, ST-04, ST-05, ST-06, ST-07, ST-08, ST-24, ST-25, ST-31, ST-58 for Rust | T0 | rustfmt; clippy with the workspace lint table and `clippy.toml`; archtest `lints` compares the copies of both, refuses a third `clippy.toml` or `.clippy.toml`, and finds each path of ST-17 in `crates/store/clippy.toml` | no |
+| G-03 | ST-17 bound parameters | T0 | clippy `disallowed_macros`, `disallowed_methods`, `disallowed_types` in `crates/store/clippy.toml`; archtest `lints` finds each path of ST-17 there. Limit: clippy does not find text that another crate leaks and gives to the store | no |
 | G-04 | ST-09, ST-10, ST-31, ST-43, ST-62 for Python | T0 | ruff; mypy `--strict` | no |
-| G-05 | ST-11, ST-12, ST-13, ST-31, ST-53, ST-54 for TypeScript | T0 | tsc for the pages and for `web/src/sw/`; eslint; prettier | no |
+| G-05 | ST-11, ST-12, ST-13, ST-31, ST-53, ST-54 for TypeScript | T0 | tsc for the pages and for `web/src/sw/`; eslint, which also refuses a `fetch` call in `web/src/sw/`; prettier | no |
 | G-06 | ST-14 shell rules, ST-60 workflow files | T0 | shellcheck; shfmt; actionlint from `ci/tools.lock`, in `ci/check.sh files` | no |
 | G-07 | ST-18, ST-20, ST-52 dependency directions (R-651) | T0 | archtest `deps` | no |
 | G-08 | ST-21, ST-22, ST-41 pure modules | T0 | archtest `pure`; archtest `deps` finds no feature `std` of `jiff` in the resolved features | no |
@@ -28,7 +28,7 @@ Tools: cargo, rustfmt, clippy, cargo-nextest, cargo-deny, cargo-llvm-cov, cargo-
 | G-16 | All tests of the three languages, the pipeline test and all builds pass | T1 | `ci/check.sh t1` | no |
 | G-17 | Test programs have fixed versions and SHA-256 values | T1 | `ci/tools.sh` and `ci/tools.lock` for FFmpeg, go2rtc, ONNX Runtime, Mosquitto, actionlint. `YW_TOOLS` in `BUILD_ENV` and `ci/tools.sh --env` in `ci/check.sh` give the paths. Each CI job that runs T0 or T1 runs `bash ci/tools.sh` first, with a cache keyed on the hash of `ci/tools.lock`. CI uses Node 22.16.0 | no |
 | G-18 | Lock files do not count as changed lines | T0 | `.gitattributes` with `-diff` for lock files and `docs/api/*.json` | no |
-| G-19 | ST-42, ST-44, ST-45 dependencies and licences (R-650, R-656, R-657) | T2 | cargo-deny, with `sha1` permitted only below `yw-stream`, `axum`, `tungstenite` and `sqlx-mysql` (`wrappers`); license-checker-rseidelsohn; npm audit; `ci/audit.sh` reads the licence file of each wheel in `worker/uv.lock`, with the extra `train`, and has the 16 permitted names and the one permitted advisory; pip-audit on the exported lock file | no |
+| G-19 | ST-42, ST-44, ST-45 dependencies and licences (R-650, R-656, R-657) | T2 | cargo-deny with `deny.toml`. Refused: `aes`, `aes-gcm`, `bcrypt`, `boring`, `boring-sys`, `k256`, `libsodium-sys`, `libsodium-sys-stable`, `mbedtls`, `md5`, `native-tls`, `openssl`, `openssl-sys`, `orion`, `ring`, `rsa`, `rust-crypto`, `sha-1`, `sha1_smol`, `sodiumoxide`. Permitted only below named crates (`wrappers`): `sha1` below `yw-stream`, `axum`, `tungstenite`, `sqlx-mysql`; `md-5` below `sqlx-postgres`; `blake2` below `argon2`; `p256` below `age`, `hpke`. Limit: the audit refuses the listed names only; another cryptography crate, for example `hmac`, passes. `ci/audit.sh` reads the JSON report of license-checker-rseidelsohn and checks each term (ST-44); npm audit; `ci/audit.sh` reads the licence file of each wheel in `worker/uv.lock`, with the extra `train`, and has the 16 permitted names and the one permitted advisory; pip-audit on the exported lock file | no |
 | G-20 | No secret in the history | T2 | gitleaks | yes |
 | G-21 | Each step commit passes T0 (CLAUDE.md) | T2 | job `steps` in `ci.yml` | yes |
 | G-22 | ST-16 on PostgreSQL (R-151) | T2 | store tests with a PostgreSQL service container | no |
@@ -41,8 +41,8 @@ Tools: cargo, rustfmt, clippy, cargo-nextest, cargo-deny, cargo-llvm-cov, cargo-
 | G-29 | Scale, failure, health, disk, load, cluster: R-625 to R-630 | T3 | `tests/system/run.sh` by schedule on a self-hosted runner, if there is one; else by hand with a record. The repository is public (D14), so no job for pull requests runs on that runner | no |
 | G-30 | Full mutation run | T3 | cargo-mutants, Stryker, mutmut on all files | no |
 | G-31 | Accuracy on each device: R-114, R-636 | T3 | conformance suite with the device tag; record in `docs/devices.json` | no |
-| G-32 | Private builds and release gate: R-654, R-655, R-636 | T2 | `release.yml`: tags `build-*` and `v*`. A `build-*` job sends no image to a registry and keeps none as an artifact (D-56) | no |
-| G-33 | Agents do not edit `REVIEW.md`, `docs/reference/`, `.devteam/config` or CI files (CLAUDE.md) | T0 | `guard-files.sh` of the devteam plugin; G-14 for `ci/` and `tools/archtest/` | yes |
+| G-32 | Private builds and release gate: R-654, R-655, R-636 | T2 | `release.yml`: tags `build-*` and `v*`; it runs T1 and calls `t2.yml`, which `ci.yml` calls too (D-57). `ci/release-check.sh` is the gate of a `v*` tag: name check and device records. With `--workflow` it refuses a step of `release.yml` or `t2.yml` that sends an image to a registry or keeps an artifact (D-56). `ci/check.sh files` runs its `--self-test` at T0 and T1 | no |
+| G-33 | Agents do not edit `REVIEW.md`, `docs/reference/`, `.devteam/config` or CI files (CLAUDE.md) | T0 | `guard-files.sh` of the devteam plugin; G-14 for `ci/` and `tools/archtest/`. Limit: nothing protects `docs/release/name-check.md` (R-655); the rule that only a person writes it is a sentence in `docs/release/README.md`. A person must decide the protection (G-C10; "Work of a person" in `plan.md`) | yes |
 | G-34 | `CLAUDE.md` names the commands and conventions | T0 | archtest `repo` finds no `TODO` in `CLAUDE.md` | no |
 | G-35 | An exported model gives the output of the trained model: R-562 | T3 | `ci/scheduled.sh` installs the extra `train` and runs each `worker/tests/t3_*.py`; pytest does not collect these files in T0 and T1 | no |
 | G-36 | Many chains build in the budget of T0 and T1 | T0 | `RUSTC_WRAPPER=sccache` and `CARGO_INCREMENTAL=0` in `BUILD_ENV` of `.devteam/config` | no |
