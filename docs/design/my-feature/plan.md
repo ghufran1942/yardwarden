@@ -7,6 +7,9 @@
 - A Uses entry `#route_...` in the crate of another service is an HTTP route. The step calls it through `kit::http`, never as a Rust import (ST-52). Tests use a fake server.
 - A chain that finds a missing field in a shared type stops and asks for an enabling step.
 - The steps of `guardrails` run in the order of the rows, not of the IDs. Z27 comes after Z19, because it checks both workflow files. Z20 comes before Z13, because the test of Z13 refuses a `TODO` in `CLAUDE.md` (G-34).
+- Z39 to Z44 come after Z15, which was active when they were added. Fixed order: Z39 before Z40, because the test of Z40 finds the paths of Z39; Z42 before Z43; then Z15, Z44, Z17, Z18, because Z44 moves the T2 jobs that Z15 changes.
+- Z17 removes the section "Not in the workflow yet" from `docs/release/README.md`.
+- A07 creates `docs/devices.json` with all nine adapters in `experimental`. X14 tests its format; Z43 has the gate of the release (R-636).
 - C01 to C07: each type that the API shows derives `utoipa::ToSchema` (ST-33).
 - A step that adds or removes a package in a lock file has `THIRD-PARTY-NOTICES.md` in its Files. Z32 and Z33 declare packages that `Cargo.lock` has already.
 - The steps V02, P04, M04, D14, E04, N03, H08, O02, L03, B03, Q10 and U08 write the log marker test of their service (ST-30, R-135).
@@ -36,10 +39,11 @@
 | --- | --- | --- |
 | After livetest-stack | Live test with one camera, two streams, 20 runs of each event, 7 days | S1-R320, S1-C77 to S1-C81 |
 | The live test fails | A change of the rules comes before new chains | A46 |
-| After an adapter chain | Conformance suite on the real device, record in `docs/devices.json` | S1-R292, S1-R298 |
+| After an adapter chain | Conformance suite on the real device, record in `docs/devices.json`; after a pass, remove the adapter from `experimental` | S1-R292, S1-R298, G-C8 |
 | From build step 6 | Tests with a few users | S1-R312 |
 | Before the release | A logo in place of the temporary icon of W19 | S1-X44, A6 |
-| Before the release | Name check, user test with 5 persons, tests on all devices | S1-R322, S1-C76, S1-R319 |
+| Before the release | Name check, user test with 5 persons, tests on all devices with new records for the version of the release | S1-R322, S1-C76, S1-R319, G-C8 |
+| Not decided; before the name check | Decide the protection of `docs/release/name-check.md`. Proposed: put the file in `.devteam/protected` and in `LAND_HOLD`. Until then nothing enforces that a person writes it. No step depends on the answer | R-655, G-C10 |
 
 ## Chains
 
@@ -226,7 +230,13 @@
 | Z19 | guardrails | Add the release job | R-654, R-655 | .github/workflows/release.yml, ci/release-check.sh, docs/release/README.md | ci/check.sh | - | `bash ci/release-check.sh --self-test` |
 | Z27 | guardrails | Check the workflow files with actionlint | R-650 | ci/tools.lock, THIRD-PARTY-NOTICES.md, ci/check.sh, .github/workflows/ci.yml, .github/workflows/release.yml | ci/tools.sh | - | `bash ci/tools.sh --verify && bash ci/check.sh files` |
 | Z15 | guardrails | Install the toolchains in the CI jobs | - | .github/workflows/ci.yml | ci/check.sh, ci/tools.sh | - | `bash ci/check.sh files` |
-| Z17 | guardrails | Add the remaining T2 jobs | R-151 | ci/coverage.sh, ci/mutants.sh, web/stryker.config.json, .gitignore, .github/workflows/ci.yml | ci/tools.sh | - | `bash ci/check.sh files` |
+| Z39 | guardrails | Refuse the other routes of built SQL text | - | crates/store/clippy.toml | clippy.toml | - | `cargo clippy -p yw-store --all-targets --locked -- -D warnings` |
+| Z40 | guardrails | Check the lint settings files | - | tools/archtest/tests/lints.rs | tools/archtest/src/lib.rs, crates/store/clippy.toml, clippy.toml | - | `cargo test -p yw-archtest --test lints --locked` |
+| Z41 | guardrails | Build the service worker alone | - | web/vite.sw.config.ts, web/vite.config.ts, web/package.json, web/tsconfig.json | web/src/sw/sw.ts | - | `npm --prefix web run check && test -s web/dist/sw.js` |
+| Z42 | guardrails | Run the release self-test in the file check | R-654, R-655 | ci/check.sh | ci/release-check.sh | - | `bash ci/check.sh files` |
+| Z43 | guardrails | Refuse a release without device records | R-636 | ci/release-check.sh, docs/release/README.md | Cargo.toml, crates/adapters/ | - | `bash ci/release-check.sh --self-test` |
+| Z44 | guardrails | Move the T2 jobs to a called workflow | R-654 | .github/workflows/t2.yml, .github/workflows/ci.yml, .github/workflows/release.yml, ci/release-check.sh | ci/audit.sh, ci/tools.sh | - | `bash ci/check.sh files && bash ci/release-check.sh --self-test` |
+| Z17 | guardrails | Add the remaining T2 jobs | R-151, R-654 | ci/coverage.sh, ci/mutants.sh, web/stryker.config.json, .gitignore, .github/workflows/t2.yml, docs/release/README.md | ci/tools.sh | - | `bash ci/check.sh files` |
 | Z18 | guardrails | Add the scheduled job | - | ci/scheduled.sh, .github/workflows/ci.yml | ci/mutants.sh | - | `bash ci/check.sh files` |
 | C01 | skeleton | Add the basic types | R-001, R-002, R-004, R-005 | crates/types/src/ids.rs, crates/types/src/time.rs, crates/types/src/geometry.rs, crates/types/src/detection.rs, crates/types/src/tensor.rs, crates/types/src/secret.rs, crates/types/tests/basic.rs | - | docs/reference/digest/cards/product-requirements.md, docs/reference/digest/cards/hardware-adapters.md | `cargo test -p yw-types --test basic --locked` |
 | C02 | skeleton | Add the event types | R-006, R-007 | crates/types/src/zone.rs, crates/types/src/track.rs, crates/types/src/event.rs, crates/types/src/mode.rs, crates/types/tests/zone.rs | crates/types/src/geometry.rs#NormBox, crates/types/src/ids.rs#ZoneId | docs/reference/digest/cards/intrusion-rules.md | `cargo test -p yw-types --test zone --locked` |
@@ -452,9 +462,9 @@
 | V10 | stream-setup | Sign in to an ONVIF camera | R-190 | services/stream/src/discover.rs, services/stream/tests/onvif_sign_in.rs | crates/kit/src/crypto.rs#random_bytes, crates/types/src/secret.rs#Secret | docs/reference/digest/cards/setup-users-evidence.md, docs/reference/digest/cards/security-and-privacy.md | `cargo test -p yw-stream --test onvif_sign_in --locked` |
 | V07 | stream-setup | Test both streams with the password | R-187 | services/stream/src/probe.rs, services/stream/tests/probe.rs | services/stream/src/go2rtc.rs#StreamInfo, services/stream/src/discover.rs#username_token | docs/reference/digest/cards/setup-users-evidence.md | `cargo test -p yw-stream --test probe --locked` |
 | W18 | web-setup | Add the setup wizard | R-524 | web/src/pages/Setup.tsx, web/src/pages/Setup.test.tsx, web/src/api/gen/setup.ts, web/src/text/setup.ts | docs/api/setup.json, web/src/pages/Zones.tsx | docs/reference/digest/cards/setup-users-evidence.md | `npm --prefix web test -- src/pages/Setup.test.tsx` |
-| W19 | web-phone | Add the app manifest with the service worker | R-525, R-534 | web/public/manifest.webmanifest, web/public/icon-192.png, web/public/icon-512.png, web/public/apple-touch-icon.png, web/public/icon.svg, web/index.html, web/src/main.tsx, web/src/sw/sw.ts, web/src/sw/sw.test.ts | web/src/app.tsx, web/vite.config.ts, web/src/sw/tsconfig.json | docs/reference/digest/cards/setup-users-evidence.md | `npm --prefix web test -- src/sw/sw.test.ts` |
+| W19 | web-phone | Add the app manifest with the service worker | R-525, R-534 | web/public/manifest.webmanifest, web/public/icon-192.png, web/public/icon-512.png, web/public/apple-touch-icon.png, web/public/icon.svg, web/index.html, web/src/main.tsx, web/src/sw/sw.ts, web/src/sw/sw.test.ts | web/src/app.tsx, web/vite.sw.config.ts, web/src/sw/tsconfig.json | docs/reference/digest/cards/setup-users-evidence.md | `npm --prefix web test -- src/sw/sw.test.ts` |
 | W20 | web-phone | Add the alert settings page | R-526 | web/src/pages/Alerts.tsx, web/src/pages/Alerts.test.tsx, web/src/api/gen/alerts.ts, web/src/text/alerts.ts | docs/api/alerts.json, web/src/sw/sw.ts | docs/reference/digest/cards/setup-users-evidence.md, docs/reference/digest/cards/health-and-alert-delivery.md | `npm --prefix web test -- src/pages/Alerts.test.tsx` |
-| W30 | web-browser | Add the browser tests of the phone pages | R-525 | web/playwright.config.ts, web/e2e/, web/tsconfig.json | web/package.json, web/src/sw/sw.ts, web/src/pages/Live.tsx, web/src/pages/Playback.tsx, web/src/pages/Modes.tsx, web/src/pages/Alerts.tsx | docs/reference/digest/cards/live-view-and-playback.md, docs/reference/digest/cards/setup-users-evidence.md | `npm --prefix web run typecheck && cd web && npm exec --no -- playwright test --list` |
+| W30 | web-browser | Add the browser tests of the phone pages | R-525 | web/playwright.config.ts, web/e2e/, web/tsconfig.json | web/package.json, web/vite.sw.config.ts, web/src/sw/sw.ts, web/src/pages/Live.tsx, web/src/pages/Playback.tsx, web/src/pages/Modes.tsx, web/src/pages/Alerts.tsx | docs/reference/digest/cards/live-view-and-playback.md, docs/reference/digest/cards/setup-users-evidence.md | `npm --prefix web run typecheck && cd web && npm exec --no -- playwright test --list` |
 | H25 | api-backup | Write the encrypted backup | R-340, R-341 | services/api/src/backup.rs, services/api/src/routes/backup.rs, services/api/tests/backup.rs, docs/api/backup.json | crates/store/src/db.rs#Db, crates/kit/src/clock.rs#Clock, services/api/src/auth.rs#require | docs/reference/digest/cards/setup-users-evidence.md | `cargo test -p yw-api --test backup --locked` |
 | H26 | api-backup | Test a backup | R-342 | services/api/src/backup.rs, services/api/src/routes/backup.rs, services/api/tests/restore.rs, docs/api/backup.json | crates/store/src/db.rs#Db | docs/reference/digest/cards/setup-users-evidence.md | `cargo test -p yw-api --test restore --locked` |
 | H42 | api-backup | Restore a backup | R-342 | services/api/src/backup.rs, services/api/src/routes/backup.rs, services/api/tests/restore_all.rs, docs/api/backup.json | crates/store/src/db.rs#Db, crates/store/src/settings.rs#save | docs/reference/digest/cards/setup-users-evidence.md | `cargo test -p yw-api --test restore_all --locked` |
@@ -571,14 +581,14 @@
 | X11 | system-tests | Stop parts of the platform | R-626 | tests/system/tests/t3_failure.rs, tests/system/run.sh | deploy/compose.yml, services/detection/src/overflow.rs#Overflow | docs/reference/digest/cards/build-and-test-plan.md | `cargo test -p yw-system --test t3_failure --locked -- --list` |
 | X12 | system-tests | Cause health faults | R-628, R-629 | tests/system/tests/t3_faults.rs, tests/system/run.sh | deploy/compose.yml, services/recorder/src/nas.rs#start | docs/reference/digest/cards/build-and-test-plan.md, docs/reference/digest/cards/health-and-alert-delivery.md | `cargo test -p yw-system --test t3_faults --locked -- --list` |
 | X13 | cluster-tests | Cut each device off | R-627, R-389 | tests/system/tests/t3_cluster.rs, tests/system/run.sh | deploy/cluster/compose.yml, services/coordinator/src/rollout.rs#Rollout, crates/agent/src/update.rs#update | docs/reference/digest/cards/build-and-test-plan.md, docs/reference/digest/cards/cluster-and-failover.md | `cargo test -p yw-system --test t3_cluster --locked -- --list` |
-| X14 | release | Add the user test form with the device records | R-635, R-636 | docs/testing/user-test.md, docs/testing/device-test.md, tests/system/tests/devices.rs | docs/devices.json, web/src/pages/Setup.tsx | docs/reference/digest/cards/build-and-test-plan.md, docs/reference/digest/cards/release-features-licence.md | `cargo test -p yw-system --test devices --locked` |
+| X14 | release | Add the user test form with the device records | R-635, R-636 | docs/testing/user-test.md, docs/testing/device-test.md, tests/system/tests/devices.rs | docs/devices.json, crates/adapters/, web/src/pages/Setup.tsx | docs/reference/digest/cards/build-and-test-plan.md, docs/reference/digest/cards/release-features-licence.md | `cargo test -p yw-system --test devices --locked` |
 
 ## Waves
 
 ```
 Wave | Chains that can run together
 --- | ---
-1 | guardrails (38)
+1 | guardrails (44)
 2 | skeleton (24)
 3 | types (4), rules-track (3), rules-level (2), worker-base (5), framebus-tcp (1)
 4 | rules-fence (2), rules-peek (2), families-post (3), kit-bus (5), kit-run (4), kit-data (4), store-config (3), store-media (3), store-users (3), store-alerts (1), store-models (3), store-enrich (3), deploy-worker (1), rules-routine (2)
@@ -592,8 +602,8 @@ Wave | Chains that can run together
 12 | cluster-tests (1)
 13 | release (1)
 
-140 chains, 382 steps. Widest wave: 25 chains. Longest chain: 38 steps.
-Critical path: 101 of 382 steps.
+140 chains, 388 steps. Widest wave: 25 chains. Longest chain: 44 steps.
+Critical path: 107 of 388 steps.
 ```
 
 ## Open questions
