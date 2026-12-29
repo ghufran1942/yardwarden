@@ -31,18 +31,31 @@ pub fn root() -> Result<PathBuf, Box<dyn Error>> {
 ///
 /// `cargo metadata` fails, for example when `Cargo.lock` is not up to date.
 pub fn members() -> Result<Vec<Value>, Box<dyn Error>> {
+    match metadata(&["--no-deps"])?
+        .get_mut("packages")
+        .map(Value::take)
+    {
+        Some(Value::Array(packages)) => Ok(packages),
+        _ => Err("`cargo metadata` gave no packages".into()),
+    }
+}
+
+/// The output of `cargo metadata`. With no flags, it has all packages of the
+/// dependency graph and, in `resolve`, the features that the build turns on.
+///
+/// # Errors
+///
+/// `cargo metadata` fails, for example when `Cargo.lock` is not up to date.
+pub fn metadata(flags: &[&str]) -> Result<Value, Box<dyn Error>> {
     let output = Command::new(env::var("CARGO")?)
-        .args(["metadata", "--format-version=1", "--no-deps", "--locked"])
+        .args(["metadata", "--format-version=1", "--locked"])
+        .args(flags)
         .current_dir(root()?)
         .output()?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).into());
     }
-    let mut metadata: Value = serde_json::from_slice(&output.stdout)?;
-    match metadata.get_mut("packages").map(Value::take) {
-        Some(Value::Array(packages)) => Ok(packages),
-        _ => Err("`cargo metadata` gave no packages".into()),
-    }
+    Ok(serde_json::from_slice(&output.stdout)?)
 }
 
 /// Writes a new tree of `files`, as (path, text), below `root`: the samples of

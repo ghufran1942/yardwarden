@@ -170,6 +170,22 @@ fn service_edges(root: &Path, members: &[Value]) -> Vec<String> {
     found
 }
 
+/// True when the build turns on the feature `std` of a `jiff`; `None` with no
+/// `jiff`.
+fn jiff_has_std(metadata: &Value) -> Option<bool> {
+    let ids: Vec<&str> = list(metadata, "packages")
+        .iter()
+        .filter(|p| text(p, "name") == "jiff")
+        .map(|p| text(p, "id"))
+        .collect();
+    let nodes: Vec<&Value> = list(&metadata["resolve"], "nodes")
+        .iter()
+        .filter(|n| ids.contains(&text(n, "id")))
+        .collect();
+    let std = |n: &&Value| list(n, "features").iter().any(|f| f == "std");
+    (!nodes.is_empty()).then(|| nodes.iter().any(std))
+}
+
 #[test]
 fn only_adapters_depend_on_vendor_crates() -> Result<(), Box<dyn Error>> {
     let found = vendor_dependencies(&yw_archtest::root()?, &yw_archtest::members()?);
@@ -197,6 +213,16 @@ fn no_service_depends_on_a_service() -> Result<(), Box<dyn Error>> {
     );
     let found = service_edges(&root, &members);
     assert!(found.is_empty(), "ST-52: {found:#?}");
+    Ok(())
+}
+
+/// The features come from `resolve`, so they include those that another crate
+/// turns on.
+#[test]
+fn jiff_cannot_read_the_clock() -> Result<(), Box<dyn Error>> {
+    let has_std = jiff_has_std(&yw_archtest::metadata(&[])?);
+    let has_std = has_std.ok_or("no `jiff` in the dependency graph")?;
+    assert!(!has_std, "ST-21: `jiff` has the feature `std`");
     Ok(())
 }
 
@@ -266,6 +292,29 @@ fn an_ort_that_links_at_build_time_is_found() {
     ];
     assert_eq!(linked_ort(&two), ["good_bad", "bad_good"]);
     assert_eq!(linked_ort(&[]).len(), 0);
+}
+
+#[test]
+fn a_jiff_with_the_clock_is_found() {
+    let graph = |other: &[&str], features: &[&str]| {
+        json!({
+            "packages": [
+                {"name": "jiff", "id": "j"},
+                {"name": "jiff", "id": "j2"},
+                {"name": "other", "id": "o"},
+            ],
+            "resolve": {"nodes": [
+                {"id": "o", "features": ["std"]},
+                {"id": "j2", "features": other},
+                {"id": "j", "features": features},
+            ]},
+        })
+    };
+    assert_eq!(jiff_has_std(&graph(&[], &["alloc", "std"])), Some(true));
+    assert_eq!(jiff_has_std(&graph(&["std", "tz"], &[])), Some(true));
+    assert_eq!(jiff_has_std(&graph(&["std"], &["std"])), Some(true));
+    assert_eq!(jiff_has_std(&graph(&[], &["tz"])), Some(false));
+    assert_eq!(jiff_has_std(&json!({})), None);
 }
 
 /// Adds "file: symbol" for each vendor symbol in the Rust files below `folder`.
