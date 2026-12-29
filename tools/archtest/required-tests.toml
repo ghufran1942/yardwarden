@@ -25,56 +25,72 @@
 "crates/store/src/zones.rs" = "crates/store/tests/cameras.rs"
 "crates/store/src/sessions.rs" = "crates/store/tests/users.rs"
 
-# No password in a log line.
+# No password in a log line. A service has no log marker test in its first
+# steps, so the source is the other test of the step that brings it.
 [ST-30]
 "crates/kit/src/log.rs" = "crates/kit/tests/log.rs"
+"services/stream/tests/reconnect.rs" = "services/stream/tests/log_marker.rs"
+"services/recorder/tests/index.rs" = "services/recorder/tests/log_marker.rs"
+"services/motion/tests/send_levels.rs" = "services/motion/tests/log_marker.rs"
+"services/detection/tests/serve.rs" = "services/detection/tests/log_marker.rs"
+"services/engine/tests/settings.rs" = "services/engine/tests/log_marker.rs"
+"services/enrichment/tests/faces.rs" = "services/enrichment/tests/log_marker.rs"
+"services/api/tests/cameras.rs" = "services/api/tests/log_marker.rs"
+"services/coordinator/tests/device_lost.rs" = "services/coordinator/tests/log_marker.rs"
+"services/alert/tests/email.rs" = "services/alert/tests/log_marker.rs"
+"services/playback/tests/stream.rs" = "services/playback/tests/log_marker.rs"
+"services/models/tests/pair.rs" = "services/models/tests/log_marker.rs"
+"crates/agent/tests/join.rs" = "crates/agent/tests/log_marker.rs"
 
 # Each route declares its permission.
+# The source is the file that comes with the test. A service has empty modules
+# before their tests exist (D-42).
 [ST-32]
-"services/api/src/openapi.rs" = "services/api/tests/openapi.rs"
+"docs/api/audit.json" = "services/api/tests/openapi.rs"
 
-# Each route group equals its OpenAPI file.
+# Each route group equals its OpenAPI file, which comes with the test (D-42).
+# The worker routes are in jobs.json.
 [ST-33]
-"services/api/src/routes/session.rs" = "services/api/tests/session.rs"
-"services/api/src/routes/audit.rs" = "services/api/tests/audit.rs"
-"services/api/src/routes/users.rs" = "services/api/tests/users.rs"
-"services/api/src/routes/cameras.rs" = "services/api/tests/cameras.rs"
-"services/api/src/routes/zones.rs" = "services/api/tests/zones.rs"
-"services/api/src/routes/recording.rs" = "services/api/tests/recording.rs"
-"services/api/src/routes/settings.rs" = "services/api/tests/settings.rs"
-"services/api/src/routes/events.rs" = "services/api/tests/events.rs"
-"services/api/src/routes/internal.rs" = "services/api/tests/internal.rs"
-"services/api/src/routes/modes.rs" = "services/api/tests/modes.rs"
-"services/api/src/routes/alerts.rs" = "services/api/tests/alerts.rs"
-"services/api/src/routes/playback.rs" = "services/api/tests/playback.rs"
-"services/api/src/routes/devices.rs" = "services/api/tests/devices.rs"
-"services/api/src/routes/backup.rs" = "services/api/tests/backup.rs"
-"services/api/src/routes/ruletest.rs" = "services/api/tests/ruletest.rs"
-"services/api/src/routes/health.rs" = "services/api/tests/health.rs"
-"services/api/src/routes/models.rs" = "services/api/tests/models.rs"
-"services/api/src/routes/labels.rs" = "services/api/tests/labels.rs"
-"services/api/src/routes/jobs.rs" = "services/api/tests/jobs.rs"
-"services/api/src/routes/enrich.rs" = "services/api/tests/enrich_data.rs"
-"services/api/src/routes/people.rs" = "services/api/tests/people.rs"
-"services/api/src/routes/cluster.rs" = "services/api/tests/cluster.rs"
-"services/api/src/routes/search.rs" = "services/api/tests/search.rs"
-"services/api/src/routes/talk.rs" = "services/api/tests/talk.rs"
-"services/api/src/routes/guests.rs" = "services/api/tests/guests.rs"
-"services/api/src/routes/evidence.rs" = "services/api/tests/evidence.rs"
-"services/api/src/routes/routines.rs" = "services/api/tests/routines.rs"
-"services/api/src/routes/community.rs" = "services/api/tests/community.rs"
-"services/api/src/routes/video.rs" = "services/api/tests/live_video.rs"
-"services/api/src/routes/setup.rs" = "services/api/tests/setup_code.rs"
-"services/api/src/routes/workers.rs" = "services/api/tests/jobs.rs"
+"docs/api/session.json" = "services/api/tests/session.rs"
+"docs/api/audit.json" = "services/api/tests/audit.rs"
+"docs/api/users.json" = "services/api/tests/users.rs"
+"docs/api/cameras.json" = "services/api/tests/cameras.rs"
+"docs/api/zones.json" = "services/api/tests/zones.rs"
+"docs/api/recording.json" = "services/api/tests/recording.rs"
+"docs/api/settings.json" = "services/api/tests/settings.rs"
+"docs/api/events.json" = "services/api/tests/events.rs"
+"docs/api/internal.json" = "services/api/tests/internal.rs"
+"docs/api/modes.json" = "services/api/tests/modes.rs"
+"docs/api/alerts.json" = "services/api/tests/alerts.rs"
+"docs/api/playback.json" = "services/api/tests/playback.rs"
+"docs/api/devices.json" = "services/api/tests/devices.rs"
+"docs/api/backup.json" = "services/api/tests/backup.rs"
+"docs/api/ruletest.json" = "services/api/tests/ruletest.rs"
+"docs/api/health.json" = "services/api/tests/health.rs"
+"docs/api/models.json" = "services/api/tests/models.rs"
+"docs/api/labels.json" = "services/api/tests/labels.rs"
+"docs/api/jobs.json" = "services/api/tests/jobs.rs"
+"docs/api/enrich.json" = "services/api/tests/enrich_data.rs"
+"docs/api/people.json" = "services/api/tests/people.rs"
+"docs/api/cluster.json" = "services/api/tests/cluster.rs"
+"docs/api/search.json" = "services/api/tests/search.rs"
+"docs/api/talk.json" = "services/api/tests/talk.rs"
+"docs/api/guests.json" = "services/api/tests/guests.rs"
+"docs/api/evidence.json" = "services/api/tests/evidence.rs"
+"docs/api/routines.json" = "services/api/tests/routines.rs"
+"docs/api/community.json" = "services/api/tests/community.rs"
+"docs/api/video.json" = "services/api/tests/live_video.rs"
+"docs/api/setup.json" = "services/api/tests/setup_code.rs"
 
-# Errors are application/problem+json.
+# Errors are application/problem+json. Source as for ST-32.
 [ST-34]
-"services/api/src/openapi.rs" = "services/api/tests/openapi.rs"
+"docs/api/audit.json" = "services/api/tests/openapi.rs"
 
-# An upload of another model format is refused.
+# An upload of another model format is refused. Sources that come with or
+# after the test (D-42).
 [ST-43]
-"services/models/src/upload.rs" = "services/models/tests/upload.rs"
-"services/api/src/routes/models.rs" = "services/api/tests/models.rs"
+"services/models/tests/deploy.rs" = "services/models/tests/upload.rs"
+"docs/api/models.json" = "services/api/tests/models.rs"
 
 # The frames of one clip are in one split.
 [ST-49]
@@ -84,6 +100,8 @@
 # because the page stubs have code before their tests exist.
 [ST-54]
 "web/src/text/events.ts" = "web/src/pages/Events.test.tsx"
+"web/src/text/event.ts" = "web/src/pages/Event.test.tsx"
+"web/src/text/law.ts" = "web/src/pages/Privacy.test.tsx"
 "web/src/text/signin.ts" = "web/src/pages/SignIn.test.tsx"
 "web/src/text/playback.ts" = "web/src/pages/Playback.test.tsx"
 "web/src/text/zones.ts" = "web/src/pages/Zones.test.tsx"
