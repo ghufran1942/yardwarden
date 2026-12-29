@@ -1,4 +1,4 @@
-//! The lint tables and their copies: ST-58 (G-02).
+//! The lint tables, their copies and the lint settings files: ST-58 (G-02, G-03).
 
 use std::{collections::BTreeMap, error::Error, fs, path::Path};
 
@@ -9,6 +9,43 @@ type Outcome = Result<(), Box<dyn Error>>;
 
 /// Dotted key to value, such as `lints.clippy.all.level` to `"warn"`.
 type Table = BTreeMap<String, String>;
+
+/// The lint settings files that may exist.
+const SETTINGS: [&str; 2] = ["clippy.toml", "crates/store/clippy.toml"];
+
+/// The lists of `crates/store/clippy.toml` with the paths that ST-17 names.
+const ST_17: [(&str, &[&str]); 3] = [
+    ("disallowed-macros", &["std::format"]),
+    (
+        "disallowed-methods",
+        &[
+            "sqlx::raw_sql",
+            "sqlx::AssertSqlSafe",
+            "sqlx::QueryBuilder::new",
+            "sqlx::QueryBuilder::push",
+            "sqlx::QueryBuilder::with_arguments",
+            "sqlx::QueryBuilder::separated",
+            "sqlx::QueryBuilder::push_values",
+            "sqlx::query_builder::Separated::push",
+            "sqlx::query_builder::Separated::push_unseparated",
+            "std::string::String::leak",
+            "std::boxed::Box::leak",
+            "std::vec::Vec::leak",
+            "std::ffi::OsString::leak",
+            "std::path::PathBuf::leak",
+        ],
+    ),
+    (
+        "disallowed-types",
+        &[
+            "sqlx::AssertSqlSafe",
+            "sqlx::QueryBuilder",
+            "std::sync::LazyLock",
+            "std::sync::OnceLock",
+            "tokio::sync::OnceCell",
+        ],
+    ),
+];
 
 /// The parts of TOML text between each `separator` that is not in a string or in
 /// brackets, without comments and without blanks outside strings.
@@ -183,6 +220,76 @@ fn store_clippy_toml_has_the_root_keys() -> Outcome {
     Ok(())
 }
 
+/// Clippy reads the nearest file, so one more file turns off the root keys or
+/// the store bans for the crates below it.
+fn settings_files(root: &Path) -> Result<Vec<String>, Box<dyn Error>> {
+    let mut open = vec![root.to_path_buf()];
+    let mut found = Vec::new();
+    while let Some(folder) = open.pop() {
+        for entry in fs::read_dir(folder)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            // Build output, installed packages and other worktrees.
+            if [".git", ".devteam", ".venv", "node_modules", "target"].contains(&&*name) {
+                continue;
+            }
+            if entry.file_type()?.is_dir() {
+                open.push(entry.path());
+            } else if name == "clippy.toml" || name == ".clippy.toml" {
+                found.push(entry.path().strip_prefix(root)?.display().to_string());
+            }
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+#[test]
+fn no_other_clippy_toml_exists() -> Outcome {
+    let found = settings_files(&root()?)?;
+    assert_eq!(found, SETTINGS, "ST-58: the lint settings files");
+    Ok(())
+}
+
+/// The `path` of each item of a list in a `clippy.toml`.
+fn paths(list: &str) -> Vec<String> {
+    let inner = list.strip_prefix('[').and_then(|v| v.strip_suffix(']'));
+    split(inner.unwrap_or_default(), ',')
+        .into_iter()
+        .filter_map(|item| {
+            let mut table = Table::new();
+            add(&mut table, "", &format!("item={item}"));
+            let path = table.remove("item.path").or_else(|| table.remove("item"))?;
+            Some(path.trim_matches(['"', '\'']).to_owned())
+        })
+        .collect()
+}
+
+/// "list: path" for each path of ST-17 that the settings do not have.
+fn missing_st_17(store: &Table) -> Vec<String> {
+    let mut missing = Vec::new();
+    for (list, expected) in ST_17 {
+        let found = paths(store.get(list).map_or("", String::as_str));
+        for path in expected {
+            if !found.iter().any(|p| p == path) {
+                missing.push(format!("{list}: {path}"));
+            }
+        }
+    }
+    missing
+}
+
+#[test]
+fn store_clippy_toml_has_each_st_17_path() -> Outcome {
+    let missing = missing_st_17(&read(&root()?.join("crates/store/clippy.toml"))?);
+    assert!(
+        missing.is_empty(),
+        "ST-17: crates/store/clippy.toml does not have {missing:#?}"
+    );
+    Ok(())
+}
+
 #[test]
 fn a_toml_text_is_read_by_its_keys() -> Outcome {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("toml_keys");
@@ -212,6 +319,20 @@ n = ",]"
         .into_iter()
         .collect();
     assert_eq!(read(&root.join("x.toml"))?, expected);
+    assert_eq!(
+        paths(r#"["a::b", { path = 'c::d', reason = "e" }]"#),
+        ["a::b", "c::d"]
+    );
+    assert_eq!(missing_st_17(&Table::new()).len(), 20);
+    for (macros, missing) in [
+        (r#"["x"]"#, 20),
+        (r#"["x", "std::format"]"#, 19),
+        (r#"["std::format", "x"]"#, 19),
+    ] {
+        let store = Table::from([("disallowed-macros".to_owned(), macros.to_owned())]);
+        assert_eq!(missing_st_17(&store).len(), missing, "{macros}");
+    }
+    assert_eq!(paths("[]").len(), 0);
     Ok(())
 }
 
@@ -222,7 +343,7 @@ fn other_lint_settings_are_found() -> Outcome {
     let inherits = "[lints]\nworkspace = true\n[package.metadata.lints]\nz = 1";
     let copy = "[lints.rust]\nunsafe_code = 'allow'\nx = 'deny'";
     let other = "[lints.rust]\nx = 'allow'";
-    let files = [
+    let mut files = vec![
         ("Cargo.toml", workspace),
         ("clippy.toml", "a = 1\nb = 2\nd = 1\ne = 5"),
         ("crates/store/clippy.toml", "a = 1\nb = 3\nc = 4\ne = 5"),
@@ -231,7 +352,11 @@ fn other_lint_settings_are_found() -> Outcome {
         ("crates/adapters/b/Cargo.toml", copy),
         ("crates/adapters/c/Cargo.toml", other),
         ("crates/d/Cargo.toml", copy),
+        ("crates/d/.clippy.toml", ""),
     ];
+    let left_out = [".git", ".devteam", ".venv", "node_modules", "target"]
+        .map(|folder| format!("{folder}/clippy.toml"));
+    files.extend(left_out.iter().map(|f| (f.as_str(), "")));
     yw_archtest::sample(&root, &files)?;
     let members = [
         "crates/a",
@@ -250,5 +375,13 @@ fn other_lint_settings_are_found() -> Outcome {
     );
     assert_eq!(other_lints(&root, &[])?.len(), 0);
     assert_eq!(keys_not_copied(&root)?, ["b", "d"]);
+    assert_eq!(
+        settings_files(&root)?,
+        [
+            "clippy.toml",
+            "crates/d/.clippy.toml",
+            "crates/store/clippy.toml"
+        ]
+    );
     Ok(())
 }
