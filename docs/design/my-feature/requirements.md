@@ -1,6 +1,6 @@
 # Requirements: my-feature
 
-`D0` to `D12` and `A1` to `A46` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
+`D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11` and `G-B1` to `G-B20` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
 "Set clock" is a test clock that the test moves. "Fixture" is a small file in `tests/fixtures/`.
 A table column with a number and "start value" is a default that the user can change.
 
@@ -104,7 +104,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-132 | Each service must publish its output check each 5 seconds and answer it on `/health/output`. | S1-R155, A33 | With the set clock: one message each 5 s; a failed check answers 503 with the check name |
 | R-133 | Rows for the hub must wait in a spool file when the hub is away and arrive one time when it returns. | S1-R56, D-6 | 100 rows with the hub away, a service restart, then the hub: the hub has 100 rows; a repeat gives 100 rows |
 | R-134 | Camera passwords must be encrypted in the database. | S1-X39, D-26 | The stored bytes do not contain the password; a changed byte gives `cannot_decrypt` |
-| R-135 | No log line may contain a camera password or a token. | S1-X39 | The marker `yw-canary-7f3a` as camera password does not occur in the log output of any service test |
+| R-135 | No log line may contain a camera password or a token. | S1-X39 | For each of the eleven services and the device agent: with the marker `yw-canary-7f3a` as each password and token that it uses, and after one refused connection, the log text is not empty and does not have the marker |
 | R-136 | The frame bus must give the newest frame and drop old ones. | S1-R209, S1-R187, S1-R217 | With a slow reader, 10 frames written give frame 10 at the next read and a drop count of 9 minus those that were read |
 | R-137 | The frame bus must work over TCP on the loopback address. | S1-X23, D-38 | The same test set passes with both transports; a peer address that is not loopback is refused |
 | R-138 | A one-copy service must act only when it holds its lease. | S1-X13, S1-X48, D-17 | With a fake lease store and two copies, one copy publishes; after its lease ends the other one does; never both at one time |
@@ -112,9 +112,12 @@ A table column with a number and "start value" is a default that the user can ch
 | R-140 | A subscription must be active when `Bus::subscribe` returns, and again after each new connection. | D-47, D-43 | A PUBLISH queued directly after `subscribe` returns arrives, 100 times of 100; with the broker stopped, `subscribe` returns only after the broker starts; after a broker restart, a message to the topic arrives with no new call |
 | R-141 | A service must read the hub CA, its certificate and its key from `YW_TLS_DIR`. | D-36 | The three files of a test CA give a client setting and a server setting; an absent file gives `tls_file_missing` with its name; a damaged file or a key that does not fit the certificate gives `tls_file_invalid` with its name; no error text has key data |
 | R-142 | The bus must use TLS with both certificates when `YW_BUS_URL` starts with `mqtts://`. | D-36, D-43 | Through a `tokio-rustls` relay that needs a client certificate: with a certificate of the hub CA the message arrives; with no certificate, with a certificate of another CA, and with a server certificate of another CA, no message arrives and the bus reports `tls_refused`; after a broker restart the next message arrives |
-| R-143 | The kit must make a hub CA and sign a certificate for a public key of a device. | D-36 | `create_device_key` gives a key pair; `sign_device` with its public key, a device ID and two addresses gives a certificate that `rustls` accepts for these addresses and refuses for another; a second `create_ca` in the same folder keeps the first CA; `ca.key` has the mode 0600; the certificate is valid for 10 years (start value) |
+| R-143 | The kit must make a hub CA and sign a certificate for a public key of a device. | D-36 | `create_device_key` gives a key pair; `sign_device` with its public key, a device ID and two addresses gives a certificate that `rustls` accepts for these addresses and refuses for another, as a server and as a client; two folders give two independent CAs; a second `create_ca` in the same folder keeps the first CA; `ca.key` has the mode 0600; the certificate is valid for 10 years (start value) |
 | R-144 | Routes with a device token must answer on the internal listener and the device listener only. | D-46 | `GET /internal/v1/settings` with a good token gives 404 on the public listener and 200 on the internal listener; `/api/v1/session` gives 404 on the internal listener |
 | R-145 | The device listener and the HTTP client for other devices must use TLS with both certificates. | D-36, D-46 | With a certificate of the hub CA the answer is 200; with no client certificate, with one of another CA, and with a server certificate of another CA, the call fails and no route runs; with `YW_DEVICE_BIND` empty there is no device listener |
+| R-146 | The first connection to a hub must accept only the hub whose CA the code names. | D-49, D-55 | TLS test servers, one call each: the hub gives 200; a server of another CA, a certificate for another address, and another key with the real CA certificate in its chain each give `hub_not_trusted`; a refused server gets no secret |
+| R-147 | The kit must have a TLS listener that asks for no client certificate and can have an end time. | D-49, D-55 | A client that trusts the hub CA and has no certificate gets 200 for a given route and 404 for another; with an end time 10 minutes away, a call at 9:59 works and one at 10:00 is refused; with no end time it stays open; an empty bind setting gives no listener; the device listener still refuses this client |
+| R-148 | A join code must have a secret and the fingerprint of the hub CA. | D-49 | Secret bytes 0 to 9 and the CA bytes `test` (ASCII) give `AAAQEAYEAUDAOCAJT6DNBAMIJR6WLGRP5KQMKWWQCU`; this text gives the same parts back, also in lower case and with spaces or `-` between characters; 41 characters, the character `1`, and unused bits that are not 0 give `invalid_join_code`; `Debug` output has no secret |
 
 ## S Store
 
@@ -279,7 +282,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-336 | The recording page data must have the necessary space and the days that fit, before the save. | S1-R122, S1-R163, S1-C17, S1-C18 | 1 camera at 4 Mbps for 15 days gives 0.65 TB; 3 days full and 15 days low at 0.5 Mbps gives 0.21 TB; tolerance 0.01 TB; a disk of 0.3 TB for the first case gives 6 days |
 | R-337 | The detection rate data must have the expected load, a warning, the set rate and the reached rate. | S1-R212, S1-R214, S1-R330, S1-R211, S1-F01 | 16 cameras at 15 give 240 detections per second; above capacity `too_high` is true; both rates are in the answer |
 | R-338 | The API must send motion, tracks, events and camera states to the pages. | S1-R25, S1-I43 | A signed-in WebSocket gets each message for its cameras in less than 100 ms of the set clock; a guest gets only the selected cameras |
-| R-339 | The API must pass live video to a signed-in user only. | S1-R09, S1-R284, D-22 | The exchange with no session gives 401; the go2rtc port is not published |
+| R-339 | The API must pass live video to a signed-in user only. | S1-R09, S1-R284, D-22 | The WebRTC exchange and the MP4 stream each give 401 with no session and an answer with one; the MP4 stream ends at the source when the client leaves; the go2rtc port is not published |
 | R-340 | The hub must make a backup each day on a different disk, the NAS or another device. | S1-R44, S1-C69 | One file each day; a target on the database disk gives `backup_target_same_disk` |
 | R-341 | The backup must have settings, users, zones, labels and models and no recordings, encrypted with a password that is not stored. | S1-I64, S1-R281, S1-R54, A12 | The file opens with the password only; its list has the five parts and no video; the password is in no table or file |
 | R-342 | A test must check that a backup can be restored, and a restore must bring all parts back. | S1-R282, S1-R54 | The test of a good file gives `ok`; one changed byte gives `backup_damaged`; a restore on an empty system gives equal settings, zones, labels and models |
@@ -298,6 +301,8 @@ A table column with a number and "start value" is a default that the user can ch
 | R-355 | Two-way talk must need a secure address and must not be recorded. | S1-X33, S1-R272 | On an HTTP address the answer is `secure_address_needed`; no file has the voice |
 | R-356 | A stopped web and API service must not stop recording or alerts. | S1-R105 | With no API service, files grow, events are saved and alerts leave |
 | R-357 | The pages must state the limits that the platform cannot remove. | S1-X20, S1-R153, S1-X52, S1-X34 | The answer of `/health` has the texts for a battery backup of the devices and the switch, a NAS with more than one disk, and the disk and network limits |
+| R-358 | The owner must make a join code for one device, and the join route must be open only while a code is valid. | D-49, S1-R23 | The answer has the code and the full `yw-agent join` command; the role is `device`, `hub` or `witness`; the database has only a hash of the secret; with no valid code, port 8444 refuses connections; at 10 minutes or after one use the code gives 403 `join_code_refused`; a viewer gets 403 for a new code |
+| R-359 | The worker routes must answer only on the worker listener. | D16, D-55 | `/api/v1/worker/next` gives 404 on the public and the internal listener, and 401 with no token and 200 or 204 with a good token on the worker listener; a plain HTTP call to the worker listener gets no answer of a route; `GET /worker/v1/ca` gives the hub CA certificate |
 
 ## O Coordinator
 
@@ -335,7 +340,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-412 | An urgent alert must go out on two paths at the same time. | S1-R169, S1-R73 | One urgent event gives a send on push and on email in one step; one path that hangs does not delay the other |
 | R-413 | Other alerts must use the second path only when the first one fails. | S1-R170, S1-R205 | A push error or no answer in 10 s (start value) gives one email; success gives none |
 | R-414 | With no internet, a local path must still work. | S1-R171, S1-R52 | With push and email failing, the local MQTT alert and the siren call are sent |
-| R-415 | The alert must have the snapshot and the reason, and the clip must follow. | S1-R14, S1-R203, S1-R63 | The first message has image and sentence; a second message with the same alert tag has the clip link |
+| R-415 | The alert must have the snapshot and the reason, and the clip must follow. | S1-R14, S1-R203, S1-R63 | The first email has the image and the sentence; the first push message has the sentence and the link of the image; a second message with the same alert tag has the clip link |
 | R-416 | An alert must not wait more than 1 second for face, plate or second check, and must be updated when they finish later. | S1-C45, S1-R202 | Details after 0.9 s are in the first message; after 1.1 s in an update; an urgent alert does not wait for the second check |
 | R-417 | A level that rises must update the same alert. | S1-R205 | `notify` then `urgent` gives one alert tag with two revisions and the second path at the second one |
 | R-418 | A second alert with the same event ID must be rejected. | S1-X48 | Two services with the same event give one delivery for each path and revision |
@@ -347,6 +352,8 @@ A table column with a number and "start value" is a default that the user can ch
 | R-424 | Home Assistant must find cameras, modes and events with no settings by hand. | S1-R96, S1-R22, D-33 | Retained discovery messages for a motion sensor, an event sensor and a mode select for each installation |
 | R-425 | Without a secure address, email must be the first path. | D6, S1-X31, D-25 | With no HTTPS address, one email for `notify`; the page says why push is off |
 | R-426 | A guest must get alerts only when the owner permits it and only for the selected cameras. | S1-I58 | With the option on and camera A selected, an event of A arrives and one of B does not |
+| R-427 | A push message must be encrypted by RFC 8291. | S1-X31, D-52 | RFC 8291 section 5: text `When I grow up, I want to be a watermelon`, authentication secret `BTBZMqHH6r4Tts7J_aSIgg`, receiver public key `BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4`, sender private key `yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw`, salt `DGv6ra1nlYgDCS1FRnbzlw`, record size 4,096 give the body `DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN` (base64url); a text of 3,993 bytes is accepted, one of 3,994 gives `push_too_long`; two messages have different salts and sender keys |
+| R-428 | A push request must have a signed VAPID token of RFC 8292. | D-52, D6 | The ES256 signature is valid for the public key of the platform; `aud` is the origin of the push address, `sub` is the secure address of the user, `exp` is 12 hours after the clock (start value); a restart and a second alert service use the same key pair; the stored private key is encrypted; `GET /api/v1/alerts/subscriptions` gives the public key, or `null` before the alert service made it |
 
 ## B Playback service
 
@@ -377,7 +384,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-485 | The service must keep the current model and the last 3 versions. | S1-C74 | A fifth version removes the oldest; the current one is never removed |
 | R-486 | Images of marked alerts must go to the training set. | S1-R18, S1-R206 | A mark adds the image with its boxes; `false_alert` adds it with no person box |
 | R-487 | Labels must be kept in the COCO format with boxes that the current model suggests. | S1-R80, S1-R254, S1-I67 | A suggestion has `suggested` true until the user accepts it; the export loads with the COCO shape |
-| R-488 | A worker must pair with a code and get its own token that the user can cancel. | S1-R247, S1-R285 | A code works one time in 10 minutes (start value); after the cancel the next call gives 401 |
+| R-488 | A worker must pair with a code and get its own token that the user can cancel. | S1-R247, S1-R285 | The code has the form of R-148 and works one time in 10 minutes (start value); after the cancel the next call gives 401 |
 | R-489 | Jobs must go to a worker that calls the hub, now or in the training hours. | S1-R19, S1-R248, S1-R249 | With hours 01:00 to 05:00, a job asked at 00:59 gives none and at 01:00 one |
 | R-490 | A new model must be tested against the current one on images that training did not use. | S1-R20, S1-R252, S1-X50 | The test set has no image of a clip in the training set; the result has both models |
 | R-491 | A model that does not win the test must not be offered for approval. | S1-X47 | A mAP equal to or below the current one gives `not_better` |
@@ -389,7 +396,7 @@ A table column with a number and "start value" is a default that the user can ch
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-510 | The live page must show all cameras with live video. | S1-R09, S1-I41 | Each camera has one card with its name and state; WebRTC failure leads to MSE |
+| R-510 | The live page must show all cameras with live video. | S1-R09, S1-I41 | Each camera has one card with its name and state; a WebRTC failure leads to the MP4 stream |
 | R-511 | The pages must cover the area of each privacy mask. | D4, D12 | An opaque shape covers the mask on live, playback, preview and snapshot images at each size and in full screen |
 | R-512 | The live page must draw boxes at the time of their frame. | S1-I43 | A box with `frame_time` t is drawn on the video frame nearest to t; boxes older than 1 s are not drawn |
 | R-513 | Motion focus must follow the S1 layout table. | S1-R218, S1-R219, S1-R220, S1-R221, S1-R327, S1-R68 | 0, 1, 2 and 10 cameras with motion give the grid, the full page, large cards with a small row, and events first then the newest motion |
@@ -404,7 +411,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-522 | The event page must show the reason, the path, the zone, the rule and the score, with buttons for "Correct", "False alert", save and rule test. | S1-R66, S1-R268, S1-R21 | Each button calls its route; the refused save shows the text of `saved_space_full` |
 | R-523 | The rule test page must show the three lists with clips and the accept and reject buttons. | S1-R261, S1-R264, S1-R265, S1-R75 | The page shows the counts and one row for each alert; accept calls the route one time |
 | R-524 | The setup wizard must lead a new user from no camera to a test alert. | S1-R40, S1-R255, S1-C14 | The six steps in order; back keeps the entries; a failed step shows what to do |
-| R-525 | The pages must work as an app on a phone with alerts, live view, playback, modes and talk. | S1-R43, S1-R269, S1-R76 | The manifest and service worker pass the install check; a push message opens its event; pages fit a width of 360 pixels |
+| R-525 | The pages must work as an app on a phone with alerts, live view, playback, modes and talk. | S1-R43, S1-R269, S1-R76 | The manifest and service worker pass the install check; a push message opens its event; pages fit a width of 360 pixels. T2 in Chromium with a fake API: the live, playback, modes and alerts pages load at 360 pixels with no scroll to the side, and the service worker is active |
 | R-526 | The alert settings page must say that phone alerts need a secure address and that an iPhone needs the Home Screen step. | S1-X31, D6 | On an HTTP address the push button is off with this text; the wizard has the step for a VPN name or a domain |
 | R-527 | The talk button must send the voice only while the user holds it. | S1-R270, S1-R271, S1-X33 | Press starts, release stops; the microphone is asked for only on a secure address |
 | R-528 | The settings pages must show what a setting does before the save. | S1-R122, S1-R212, S1-X26, A11, A36 | Recording: space and days; rate: load and stream rate; mode `off`: the text of A11; switch time above 5 s: a warning |
@@ -413,6 +420,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-531 | The admin pages must show users, guests, the activity log, backup, health, routines, people, search and the community list. | S1-R77, S1-R79, S1-R90, S1-R91, S1-R295 | Each page shows its list, its empty state and its error state |
 | R-532 | The check page must check an evidence package in the browser with no sign-in and no upload. | S1-R278, S1-X34, D-27 | A good package gives "not changed"; a changed one names the file; no network request has file content; the text says what the check does not prove |
 | R-533 | The pages must show the features with a legal side with a text on local laws. | S1-R289 | Audio recording, sound detection and face recognition show the text before the first use |
+| R-534 | The app must have icons for the install. | S1-R43, G-B8 | The manifest names PNG icons of 192 and 512 pixels and an SVG; `index.html` names a PNG of 180 pixels; the size in each PNG header equals the stated size; the build gives `/sw.js` and the page registers it |
 
 ## T Training worker
 
@@ -420,12 +428,13 @@ A table column with a number and "start value" is a default that the user can ch
 | --- | --- | --- | --- |
 | R-560 | The worker must call the hub and open no port. | S1-R248, S1-R19 | No socket listens during a job; the report has the GPU name and memory |
 | R-561 | The worker must download the images, train and save its progress, and continue after a stop. | S1-R250 | A stop at epoch 3 of 5 continues at epoch 3; images with an equal hash are not loaded again |
-| R-562 | The worker must return the model as ONNX with its manifest. | S1-R251, S1-R97 | The file runs in the CPU adapter; the largest output difference to the trained model is 1e-3 on the fixture |
+| R-562 | The worker must return the model as ONNX with its manifest. | S1-R251, S1-R97 | With the fake trainer: the ONNX file runs in ONNX Runtime and the manifest names its layout, `yolo26_dense` for YOLO26. T3, YOLO26 nano and RF-DETR nano with random values and a fixed seed: the largest output difference between the model and its ONNX file is 1e-3 |
 | R-563 | The worker must split data by clip. | S1-X50 | No clip ID is in two sets; the same seed gives the same split |
 | R-564 | The worker must train YOLO26 and RF-DETR from an existing model on an NVIDIA GPU, then on a Mac. | S1-R81, S1-R06, S1-X05 | T3: a short run on each device returns a model; a job with no base model is refused |
 | R-565 | On a Mac the worker must use a fixed group size for RF-DETR. | S1-X25 | With no CUDA the training call has the number 4 (start value), not `auto` |
 | R-566 | A stopped worker must not affect cameras or alerts. | S1-R53, S1-R03 | The job becomes `waiting` after 10 minutes with no progress; no other service changes |
 | R-567 | The worker must run on the hub's data formats only. | S1-R254, ST-43 | A damaged COCO file gives `data_invalid` with the image name and no training |
+| R-568 | The worker must connect only over TLS and only to the hub that its pairing code names. | D16, D-55 | With a TLS test server: the right CA pairs; a CA that does not fit the code gives `hub_not_trusted` and the server gets no secret; a certificate for another address is refused; an `http://` address gives `secure_address_needed`; after a restart the worker still trusts only the saved CA |
 
 ## U Device agent and deployment
 
@@ -439,16 +448,18 @@ A table column with a number and "start value" is a default that the user can ch
 | R-585 | The database must have a fixed reserved space that recordings cannot fill. | S1-X17 | When both are on one disk, the installer makes a reserve of 10 GB (start value); a full recording folder leaves database writes working |
 | R-586 | The shared address must move to the active hub. | S1-R141, D-19 | The lease holder adds the address and sends the network notice; a holder that loses the lease removes it first |
 | R-587 | A cluster must use etcd for votes and Patroni for PostgreSQL. | S1-X19, A4, S1-I20 | The cluster files start 3 etcd members and Patroni on the hub devices; the switch to PostgreSQL copies all rows, with equal counts |
-| R-588 | The witness must run etcd only. | S1-D04, A38 | The witness file has one service and no volume of the platform |
+| R-588 | The witness must run etcd only. | S1-D04, A38 | The witness file has one service, the etcd data, the folder of its cluster certificate (read only) and no other volume of the platform |
 | R-589 | The broker must have a standby copy. | S1-R181 | After a stop of the active broker, services connect through the shared address to the standby and QoS 1 messages arrive |
-| R-590 | A device must join with a code at any time. | S1-R23, S1-R124 | `yw-agent join` with a good code adds the device; a used code is refused |
-| R-591 | The broker and `/internal/v1` must accept another device only with TLS and a certificate that the hub CA signed. | D-36, D-46, ST-50 | With `deploy/devices.yml`, `docker compose config` shows ports 8883 and 8443 on `YW_BIND`, no published port 1883 or 8081, and `require_certificate true` in the broker file. T2, on both ports: a client with a certificate of the hub CA is accepted; one with no certificate and one with a certificate of another CA are refused |
+| R-590 | A device must join with a code at any time. | S1-R23, S1-R124 | `yw-agent join <address> <code>` with a good code adds the device with the role of the code; a used code is refused; a server that the code does not name gets no secret |
+| R-591 | The broker and `/internal/v1` must accept another device only with TLS and a certificate that the hub CA signed. | D-36, D-46, ST-50 | With `deploy/devices.yml`, `docker compose config` shows ports 8883, 8443, 8444 and 8445 on `YW_BIND`, no published port 1883 or 8081, and `require_certificate true` in the broker file. T2, on ports 8883 and 8443: a client with a certificate of the hub CA is accepted; one with no certificate and one with a certificate of another CA are refused |
 | R-592 | The platform must open no port to the internet. | S1-X41 | The Compose files publish only on `YW_BIND`; no code asks a router for a port |
 | R-593 | The update of one device must check the signature of the release and keep the old version. | S1-R178, S1-R179 | A wrong signature stops the update; the old images stay until the checks pass |
 | R-594 | The setups small, medium and large must be described with their files. | S1-I06, S1-I07, S1-I08 | Each setup has a Compose file or an override that passes the check |
 | R-595 | A standby must be of the type hot, warm or off. | S1-R144, S1-C32, S1-C33, S1-I18 | Hot: model and streams are open; warm: services run with no stream; off: no service runs |
 | R-596 | The database must be on a local disk. | S1-X14, S1-I20 | A database path on NFS, SMB or CIFS gives `database_not_local` and the service does not start |
-| R-597 | A device must get its certificate when it joins. | D-36, S1-R23 | After `yw-agent join` with a good code, `YW_TLS_DIR` has `ca.pem`, `device.pem` and `device.key` (mode 0600), and the certificate is valid for the hub CA; the request has the public key and no private key; a used code gives no certificate |
+| R-597 | A device must get its certificate when it joins. | D-36, S1-R23 | After `yw-agent join` with a good code, `YW_TLS_DIR` has `ca.pem`, `device.pem` and `device.key` (mode 0600), and the certificate is valid for the hub CA; the request has the public key and no private key; a used code gives no certificate; the answer for each role has the content of the table in `architecture.md`, and only the role `hub` gets keys, the database password and `YW_ETCD_URLS` |
+| R-598 | etcd and PostgreSQL traffic between cluster devices must use TLS with certificates of the cluster CA. | D-50 | The cluster files have `--client-cert-auth` and `--peer-client-cert-auth` for etcd, `hostssl` with `scram-sha-256 clientcert=verify-ca` and no `host` line for other devices in PostgreSQL, and TLS for the REST address of Patroni and the replication. The lease works with a fake etcd that needs a cluster certificate, and gives `tls_refused` with a certificate of the hub CA. T2 with containers, on both programs: a cluster certificate is accepted; no certificate and one of the hub CA are refused; PostgreSQL refuses a connection with no TLS |
+| R-599 | On Linux, a script must install the worker on the training computer. | D13, G-B10 | With a fake `uv`: the script calls `uv sync --frozen --extra train`, writes a systemd unit for `yw-worker run`, and prints the `yw-worker pair` command and a text that the NVIDIA libraries come from PyPI with their own licence; a second run changes nothing; on another system it stops with a text |
 
 ## X System tests and test tools
 
@@ -476,13 +487,14 @@ A table column with a number and "start value" is a default that the user can ch
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-650 | The repository must have the AGPL-3.0 text and a list of all licences. | S1-X43, S1-X45 | `LICENSE` has the AGPL-3.0 text; `THIRD-PARTY-NOTICES.md` lists each dependency with its licence |
+| R-650 | The repository must have the AGPL-3.0 text and a list of all licences. | S1-X43, S1-X45 | `LICENSE` has the AGPL-3.0 text; `THIRD-PARTY-NOTICES.md` lists each dependency and each program of `ci/tools.lock` with its licence; a note says that `cuda-toolkit` states no licence and contains no program |
 | R-651 | The core must have no vendor library. | S1-X01, S1-X07, S1-X21, S1-R51 | The architecture test fails when a vendor crate is added to a core crate |
 | R-652 | All parts must have one version number. | S1-R295, D-37 | The architecture test fails when one of the three version files differs |
 | R-653 | The repository must have no model weights and no Frigate+ models. | S1-X46 | The architecture test fails for a tracked `.onnx` file out of `tests/fixtures/` |
-| R-654 | Each build step must end with a private build that passes the tests. | S1-R306, S1-R294 | A tag `build-<n>` starts a CI job that makes the images and runs T2; the images are not public |
+| R-654 | Each build step must end with a private build that passes the tests. | S1-R306, S1-R294, D-56 | A tag `build-<n>` starts a CI job that makes the images and runs T2; the workflow has no step that sends an image to a registry or keeps one as an artifact |
 | R-655 | The release check must fail until the trademark check has a record. | S1-R322, S1-X44, A6 | With no `docs/release/name-check.md` signed by a person, the release job stops |
-| R-656 | Known vulnerable or refused dependencies must stop the landing. | S1-X43 | A test dependency with a refused licence fails the T2 job |
+| R-656 | Known vulnerable or refused dependencies must stop the landing. | S1-X43 | A test dependency with a refused licence fails the T2 job; a second advisory for Pillow fails it, and GHSA-rr9w-vmjp-9cg9 does not |
+| R-657 | A package with a proprietary licence must be permitted by name only, and only in the extra `train` of the worker. | D13, S1-X43 | The audit reads all of `worker/uv.lock` and installs nothing; the 15 NVIDIA packages and `cuda-toolkit` pass; a new name with the same licence fails; one of the 16 names outside `train` fails; no image file in `deploy/` installs `train` |
 
 ## Defaults
 
@@ -567,6 +579,8 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-141, R-142, R-145 | empty file: `tls_file_invalid` | not PEM: `tls_file_invalid` | certificate past its end: refused | n/a | first certificate of a file is the one of the device | a refused connection is tried again with the waits of R-130 | paths with spaces work | hub clock | `mqtt://` and `mqtts://`; device listener on and off |
 | R-143 | no address: `missing_field` | damaged public key: `invalid_public_key` | 16 addresses at most | the same device two times: a new certificate, the old one stays valid | n/a | a stop in `create_ca` leaves no partial key file | device ID as text | UTC | cluster: same CA on hub devices |
 | R-144 | n/a | no token or wrong token: 401 on the internal listener | n/a | n/a | n/a | n/a | n/a | n/a | internal and device listener |
+| R-146, R-148 | empty code: `missing_field` | wrong character: `invalid_join_code` | 41 and 43 characters: `invalid_join_code` | same code, same parts | n/a | server away: tried again with the waits of R-130 until the code ends | upper and lower case, spaces, `-` | n/a | agent and worker |
+| R-147 | n/a | D | the end time is exclusive | second open: the later end time | n/a | an open call at the end time finishes | n/a | set clock | join and worker listener |
 | R-150, R-151 | empty database | file that is not a database: `not_a_database` | n/a | second start: no change | migrations in number order | a failed migration rolls back | n/a | n/a | SQLite and PostgreSQL |
 | R-152, R-153 | event with no trigger refused | D | reason 1,000 characters | D | revisions rise | D | quotes and `%` in names are kept | microseconds kept | both databases |
 | R-154, R-155, R-161 | no rows: empty list | end before start: `out_of_range` | D | D | oldest first | D | n/a | a file that overlaps the period border is in | both databases |
@@ -605,6 +619,8 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-343, R-344 | period with no video: 409 `no_video` | file not a package: `not_a_package` | 24 h at most | D | files in time order | no partial package | name text in the image is escaped | local time with offset | H.264 and H.265 |
 | R-345, R-346 | no camera found: manual address | D | D | the same step again: same result | steps in order | a stop continues at the last good step | D | n/a | with and without a secure address |
 | R-347, R-348, R-349, R-350, R-352, R-354, R-355 | no match: empty list | D | D | D | D | D | D | D | feature on and off |
+| R-358 | no role: `device` | unknown role: 422 | 10 codes at one time, then 409 | two uses at one time: one device | n/a | a failed join leaves the code valid and no device row | D | set clock | cluster mode off: roles `hub` and `witness` give 409 `feature_off` |
+| R-359 | n/a | wrong token: 401 | sizes: D | D | n/a | n/a | n/a | n/a | worker listener on and off |
 | R-370 to R-379 | no device: camera waits, warning | report with load below 0 ignored | exactly 80%: no move | D | equal capacity: the lower device ID | a move that fails leaves the old device | n/a | set clock | cluster off and on |
 | R-380 to R-383 | no report yet: `starting` for 30 s | D | limits in the row are good values | one warning for each fault and 24 h | n/a | n/a | n/a | monotonic clock | cluster off and on |
 | R-384 to R-388, R-391 | no backup device: 409 `no_backup` | D | n/a | a second switch during a switch: 409 | user order | a failed switch leaves the old holder | n/a | D | 1, 2, 2 and witness, 3 |
@@ -612,6 +628,7 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-410 to R-419 | no path set: warning on the page, event waits | D | D | D | oldest first | one path fails: only that path is tried again | names as text | set clock | three modes |
 | R-420, R-421, R-422 | no device: no call | D | siren 1 to 300 s | one start for each event | n/a | a failed call gives a warning | n/a | set clock | each option on and off |
 | R-423 to R-426 | D | D | D | D | D | D | D | D | secure address present and absent |
+| R-427, R-428 | empty text: permitted | receiver key that is not a point of the curve: `invalid_subscription` | limits in the row | n/a | n/a | n/a | UTF-8 text | whole seconds, UTC | with no secure address no push message is sent (R-425) |
 | R-450 to R-452, R-455 | empty period: three empty rows | end before start: 422 | 24 h and 1 minute | D | oldest first | one camera fails: others play | n/a | a day of 23 or 25 hours is complete | one and more cameras |
 | R-454, R-456 to R-460 | time in a gap: `no_video` with the next time | D | clip 1 s to 1 h | D | n/a | a client that leaves stops the conversion | D | D | H.264 and H.265 |
 | R-480 to R-485 | no adapter report: only CPU models | D | D | same file two times: one version | newest first | a stopped download starts again; no partial file is listed | D | D | online and offline |
@@ -619,14 +636,15 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-510 to R-518 | no camera: link to the wizard | message with an unknown camera ignored | 1 to 128 cards | D | newest motion first; equal: camera name | one stream fails: its card shows the state | names as text | browser time zone is not used; hub zone is | wall, desktop, phone |
 | R-519 | no zone: help text | D | points stay in the image | D | n/a | a failed save keeps the drawing | D | n/a | mouse, touch, keyboard |
 | R-520 to R-523 | day with no video: text and next day with video | n/a | first and last frame stop | n/a | D | D | D | hub zone; the hour that occurs two times has its offset | one and more cameras |
-| R-524 to R-533 | empty state text | field error at its field | D | a double click sends one call | D | a failed save keeps the entries | D | D | secure and not secure address |
+| R-524 to R-534 | empty state text | field error at its field | D | a double click sends one call | D | a failed save keeps the entries | D | D | secure and not secure address |
 | R-560 to R-567 | no images: `no_labels` | damaged image: listed, job goes on below 1% | epochs 1 to 1,000 | D | seed fixed | last save is complete or absent | file names with non-ASCII characters | UTC | CUDA, Mac, CPU refused |
-| R-580 to R-585, R-596 | no recording path: the installer asks | D | port in use: the installer names it | second install: update | n/a | a stopped install can run again | paths with spaces work | n/a | x86, ARM, Mac |
-| R-586 to R-595, R-597 | n/a | wrong code: refused | code valid 10 minutes | D | user order | a failed join leaves no device row | n/a | D | cluster off and on; hot, warm, off |
+| R-568 | no saved CA: pair first | CA file damaged: `tls_file_invalid` | D | second pairing replaces CA and token | n/a | a stop in the pairing leaves the old CA and token, or none | paths with spaces work | n/a | Linux and Mac |
+| R-580 to R-585, R-596, R-599 | no recording path: the installer asks | D | port in use: the installer names it | second install: update | n/a | a stopped install can run again | paths with spaces work | n/a | x86, ARM, Mac |
+| R-586 to R-595, R-597, R-598 | n/a | wrong code: refused | code valid 10 minutes | D | user order | a failed join leaves no device row | n/a | D | cluster off and on; hot, warm, off |
 | R-620, R-621, R-622, R-624 | clip with no motion: no event | damaged clip: error with its name | n/a | D | D | D | D | D | T1 and T2 |
 | R-623, R-631 | no data: exit 2 | D | exact limits pass or fail as the row says | n/a | n/a | n/a | n/a | days of 24 h from the start | n/a |
 
-Requirements with `n/a` in all classes, because they take no input and change no state, or are measured at T3: R-035, R-135, R-270, R-273, R-281, R-282, R-286, R-309, R-323, R-325, R-338, R-339, R-351, R-356, R-357, R-389, R-411, R-453, R-461, R-494, R-625 to R-630, R-632 to R-636, R-650 to R-656.
+Requirements with `n/a` in all classes, because they take no input and change no state, or are measured at T3: R-035, R-135, R-270, R-273, R-281, R-282, R-286, R-309, R-323, R-325, R-338, R-339, R-351, R-356, R-357, R-389, R-411, R-453, R-461, R-494, R-625 to R-630, R-632 to R-636, R-650 to R-657.
 
 ## S1 items met by other rows
 
