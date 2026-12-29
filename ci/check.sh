@@ -77,6 +77,8 @@ check_files() {
     ci/tools.lock | crates/store/migrations/*.sql | crates/store/migrations/*.sha256 | tests/fixtures/*) ;;
     .dockerignore | deploy/Dockerfile | deploy/*.conf) ;;
     docs/* | .claude/*) ;;
+    # The icons of the app.
+    web/public/*.png | web/public/*.svg) ;;
     # Checked by check_web(). Prettier reads .prettierrc.
     web/*.ts | web/*.tsx | web/*.css | web/index.html | web/eslint.config.js | web/.prettierrc)
       [ -f web/package.json ] || fail "no check covers $f without web/package.json"

@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/sw",
     "lint": "eslint --max-warnings 0 .",
     "format": "prettier --write --ignore-path ../.gitignore .",
     "format:check": "prettier --check --ignore-path ../.gitignore .",
