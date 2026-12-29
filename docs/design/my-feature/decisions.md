@@ -925,6 +925,19 @@ Uses:
 
 The chain check did not include the changes of H50 and S16, or the Reqs of C13, C14 and A20.
 
+Changes found when the documents were written:
+
+| Subject | Change |
+| --- | --- |
+| Divided steps (G-E16) | C20 has R-012 and R-015 of C14. A32 has R-100 of A20. C19 has R-003 of C13 |
+| livetest-stack | After: add stream-live. X06 needs the stream program with its settings (V13) |
+| Q14 | Uses `label.rs#ImageLabel`, as S16 |
+| H07 | Uses `delete_user`. It is the caller of the function of S11 |
+| P01, B01, O01, L01, N01, Q01, U04 | Files and Proof: `tests/program.rs` for R-149 |
+| Each later step that writes `web/src/api/gen/` | The Proof has the comparison of W31. W27, W28 and W29 write one file for each route group, because one file from three documents cannot be compared |
+| G-E4 | Two more codes, tested with serde_json: an unknown name of a fixed list gives `unknown_value` (422); a whole number that its type cannot hold gives `out_of_range` (422). Each other fault of the shape, for example in a `Secret`, gives `invalid_type` (400) |
+| G-E10 | A program writes one log line `started`, so that a test can see the start |
+
 ### New and changed requirements
 
 | ID | Requirement | Acceptance check |
