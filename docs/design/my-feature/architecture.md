@@ -1,6 +1,6 @@
 # Architecture: my-feature
 
-`D-n` is a design decision of this file. `D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20` and `G-C1` to `G-C10` are entries of `decisions.md`.
+`D-n` is a design decision of this file. `D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20` and `G-C1` to `G-C13` are entries of `decisions.md`.
 "Start value" has the meaning that `decisions.md` gives it.
 
 ## Scope

@@ -1,6 +1,6 @@
 # Requirements: my-feature
 
-`D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20` and `G-C1` to `G-C10` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
+`D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20` and `G-C1` to `G-C13` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
 "Set clock" is a test clock that the test moves. "Fixture" is a small file in `tests/fixtures/`.
 A table column with a number and "start value" is a default that the user can change.
 
@@ -491,10 +491,10 @@ A table column with a number and "start value" is a default that the user can ch
 | R-651 | The core must have no vendor library. | S1-X01, S1-X07, S1-X21, S1-R51 | The architecture test fails when a vendor crate is added to a core crate |
 | R-652 | All parts must have one version number. | S1-R295, D-37 | The architecture test fails when one of the three version files differs |
 | R-653 | The repository must have no model weights and no Frigate+ models. | S1-X46 | The architecture test fails for a tracked `.onnx` file out of `tests/fixtures/` |
-| R-654 | Each build step must end with a private build that passes the tests. | S1-R306, S1-R294, D-56, D-57 | A tag `build-<n>` starts `release.yml`, which runs T1 and calls `t2.yml`. `t2.yml` has all T2 jobs: audit, secret scan, coverage, mutation testing, the PostgreSQL store tests, the images with their stack tests, and the browser test. `ci.yml` calls the same file. `ci/release-check.sh --workflow` passes; it fails when `release.yml` or `t2.yml` has a step that sends an image to a registry or keeps an artifact, and when `release.yml` calls another workflow. With no changed file against `origin/dev`, the mutation test says so and passes |
+| R-654 | Each build step must end with a private build that passes the tests. | S1-R306, S1-R294, D-56, D-57 | A tag `build-<n>` starts `release.yml`, which runs T1 and calls `t2.yml`. `t2.yml` has all T2 jobs: audit, secret scan, coverage, mutation testing, the PostgreSQL store tests, the images with their stack tests, and the browser test. `ci.yml` calls the same file. `ci/release-check.sh --workflow` passes; it fails when `release.yml` or `t2.yml` has a step that sends an image to a registry or keeps an artifact with a command or action of the list in G-C11, and when `release.yml` calls another workflow. With no changed file against `origin/dev`, the mutation test says so and passes |
 | R-655 | The release check must fail until the trademark check has a record. | S1-R322, S1-X44, A6 | With no `docs/release/name-check.md` signed by a person, the release job stops |
 | R-656 | Known vulnerable or refused dependencies must stop the landing. | S1-X43 | A test dependency with a refused licence fails the T2 job; a second advisory for Pillow fails it, and GHSA-rr9w-vmjp-9cg9 does not |
-| R-657 | A package with a proprietary licence must be permitted by name only, and only in the extra `train` of the worker. | D13, S1-X43 | The audit reads all of `worker/uv.lock` and installs nothing; the 15 NVIDIA packages and `cuda-toolkit` pass; a new name with the same licence fails; one of the 16 names outside `train` fails; no image file in `deploy/` installs `train` |
+| R-657 | A package with a proprietary licence must be permitted by name only, and only in the extra `train` of the worker. | D13, S1-X43 | The audit reads all of `worker/uv.lock` and installs nothing; the 15 NVIDIA packages and `cuda-toolkit` pass; a new name with the same licence fails; one of the 16 names outside `train` fails; no image file in `deploy/` installs `train` (G-C13); `deploy/worker/install.sh` may install it |
 
 ## Defaults
 

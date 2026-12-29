@@ -499,6 +499,23 @@ The architect made these choices. The user decided G-C10 on 2026-12-28.
 - Limit: this does not prove who signed the record. Agents commit with the Git name of the user, and a shell command can still write the file.
 - Plan: no step. G-33 states the protection and its limit.
 
+**G-C11. Limit of the workflow check** (closes review 3 of `guardrails`, Z19)
+- `ci/release-check.sh --workflow` is a text search. It finds the known commands and actions that send or keep an image, also on continued lines. It cannot find each possible spelling.
+- It must find these: `push`, `copy`, `login`, `save` and `export` of docker, podman, buildah and nerdctl, with their subcommands; the buildx output and cache options; any use of `skopeo`, `crane`, `oras` or `regctl`; the upload, login, build and release actions; `gh release`; secrets, the job token and write permissions.
+- It does not have to find these: a command built from variables, settings inside compose or bake files, a program that this list does not name, and a script that a step calls, other than `deploy/images.sh`.
+- The main protection is a different one: the jobs have `contents: read` only and no secret, and only the listed actions are permitted. The check must refuse a workflow that changes this. A review looks at each change of `release.yml`, `t2.yml` and `deploy/images.sh`.
+- The user agreed to state this limit on 2026-12-28.
+- Plan: correction of Z19. G-32 and R-654 change.
+
+**G-C12. Load of pickle files in the worker** (closes review 3 of `guardrails`, Z10)
+- The pinned `ruff` has no rule `S614`. The `banned-api` list of ruff (`TID251`) refuses `torch.load` instead. `S301` stays for `pickle`.
+- Plan: correction of Z10. ST-43 and G-04 change.
+
+**G-C13. Extra `train` in `deploy/`** (closes review 3 of `guardrails`, Z16)
+- The audit refuses the extra `train` in image files and in `deploy/images.sh`, in the shell form and in the exec form. An image file is a file in `deploy/` with `Dockerfile` or `Containerfile` in its name, or a compose or bake file.
+- `deploy/worker/install.sh` may install it (R-599): the script runs on the computer of the user and makes no image.
+- Plan: correction of Z16. R-657 states the image files.
+
 ### Plan rows
 
 | ID | Step | Reqs | Files | Proof |
