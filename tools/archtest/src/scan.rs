@@ -78,7 +78,8 @@ pub fn tokens(source: &str) -> Vec<Token> {
             i += 1;
             found.push((line, chars.iter().take(i - 1).skip(start).collect()));
         } else if c == '\'' && (at(i) == '\\' || at(i + 1) == '\'') {
-            i += 2;
+            // An escape has one sign more: `'\''` ends after its second quote.
+            i += if at(i) == '\\' { 3 } else { 2 };
             while i < chars.len() && at(i - 1) != '\'' {
                 i += 1;
             }
