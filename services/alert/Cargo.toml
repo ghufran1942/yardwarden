@@ -10,6 +10,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# Web Push cryptography (decisions.md G-B4, ST-42); only src/push.rs uses it.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "alloc"] }
 axum.workspace = true
 base64 = "0.23"
 lettre = { version = "0.11", default-features = false, features = ["aws-lc-rs", "builder", "rustls-platform-verifier", "smtp-transport", "tokio1", "tokio1-rustls"] }
