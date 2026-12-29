@@ -542,3 +542,161 @@ The architect made these choices. The user decided G-C10 on 2026-12-28.
 | `requirements.md` | R-113, R-526, R-636, R-654 |
 | `guardrails.md` | G-02, G-03, G-05, G-19, G-32, G-33 |
 | `plan.md` | Rows above, A07, W19, W20, X14, the note on step order, "Work of a person", waves |
+
+## Revision 4: gaps found at the end of the guardrails chain (2026-12-29)
+
+The architect made these choices. No user decision was necessary. The rows of the chain `guardrails` do not change.
+
+**G-D1. Old push subscriptions** (closes W20)
+- Decision:
+  - The alert service deletes a subscription when the push service answers 404 or 410. Any other error keeps it.
+  - The push path fails for an alert when a user who had a subscription at the start of the send got no 2xx answer on any of them. One failed alert gives one email, not one for each subscription.
+  - The page keeps the last address that it sent. When the browser has a new one, the page sends the old one too, as `replaces`. The hub saves the new row and deletes the old row in one call, only if the old row belongs to the same user.
+  - The address is unique. A second save of the same address changes the row, and the row then belongs to the user who sent it.
+- Reason:
+  - RFC 8030 section 7.3 requires 404 for an expired subscription: https://www.rfc-editor.org/rfc/rfc8030.txt. Other services give 410: https://pushpad.xyz/blog/web-push-error-410-the-push-subscription-has-expired-or-the-user-has-unsubscribed
+  - The status code is not sufficient. A developer reports that Apple answers 201 for a replaced subscription: https://developer.apple.com/forums/thread/719990. The hub would then count a lost alert as delivered. `replaces` closes this case.
+- Limit: a user whose only subscription was deleted gets no push until the page loads again. The failed alert goes out by email. Later alerts give an email only if the push path fails for another user or no subscription is left.
+- Second fault found: `0005_alerts.sql` has the table `subscriptions`, but no step writes its functions.
+- Not tested: the real push services.
+- Plan: new step S21. H21, L04 and W20 change.
+
+**G-D2. Format of `docs/devices.json`** (closes Z43)
+- Decision: `architecture.md` states all rules that `ci/release-check.sh` applies:
+  - The file has the two lists `experimental` and `records`, and no other key.
+  - A record has exactly the seven keys of the example.
+  - `device` and `tester` are texts with more than spaces.
+  - `version` is three numbers. `date` is a calendar day, `YYYY-MM-DD`.
+  - `map_difference` is a finite number, 0 or more, also for a `fail`. For a `pass` it is at most 2.0.
+- Reason: A07 writes the file and X14 tests it, so both need the rules of the gate.
+- Plan: no new step. R-636 gets the refused cases. A07 and X14 keep their Files.
+
+**G-D3. PostgreSQL address of the store tests** (closes Z17, `YW_DB_URL`)
+- Decision:
+  - Tests of `yw-store` read `YW_DB_URL`. When it is not set, each test uses a new SQLite file in a temporary folder. Tests of other crates always use SQLite.
+  - S01 writes `crates/store/tests/common/mod.rs`. It gives each test an address with its own schema, `yw_test_<process ID>_<counter>`, through `options[search_path]=<schema>` in the address. It drops only a schema with this name.
+  - A migration or a query names no schema.
+  - The store accepts an address with no TLS. The cluster files require `sslmode=verify-full` (R-598), not the store.
+- Reason: ST-17 refuses `format!` and built SQL in tests too. The helper gives the name as a bound parameter to `set_config`, and a fixed `DO` block reads it.
+- Tested with the locked `sqlx` and the pinned PostgreSQL 17, with three tests on one server:
+  - They passed three times in parallel and one time in sequence. Each saw only its own rows.
+  - Clippy found no use of a refused item of ST-17.
+  - The test used fixed schema names. The form with the process ID is not tested.
+- Notes for S01:
+  - PostgreSQL refuses a schema name that starts with `pg_`.
+  - The enabled features of `sqlx` do not have `sqlx::migrate!`. `Migrator::with_migrations` with `include_str!` works.
+- Plan: S01 gets the file. S02 to S21 get it in their Uses.
+
+**G-D4. Server of the browser test** (closes Z17, W30)
+- Decision: `webServer` in `web/playwright.config.ts` runs `npm run build` and then `vite preview` on `127.0.0.1:4173` with `--strictPort` and `reuseExistingServer: false`. The output goes to `dist/e2e`. The tests answer the API calls themselves (fake API, R-525).
+- Reason: only the built pages have `/sw.js` (D-53), and `t2.yml` starts no server.
+- Tested: Playwright started the server and read `/` and `/sw.js`. Lint and type check passed with both paths in `web/tsconfig.json`.
+- Not tested: Chromium, which is not installed here.
+- Plan: W30 changes in its text only.
+
+**G-D5. Files that worker tests read** (closes Z17, `also_copy`)
+- Decision: a worker test reads only files in `worker/` and the root `Cargo.toml`. Test data goes into `worker/tests/data/`. Do not use `also_copy`.
+- Reason, tested with mutmut 3.10.0:
+
+| Test data | Result |
+| --- | --- |
+| Repository file, no setting | The test fails: file not found |
+| `also_copy = ["../docs/api"]` | The test passes, but mutmut leaves a copy in `worker/docs/`, which git does not ignore |
+| File in `worker/tests/data/` | The test passes with no setting |
+
+- No worker step in the plan names another repository file as test data.
+- Plan: no step. New rule ST-63.
+
+**G-D6. Coverage limit** (closes Z17, G-23)
+- Decision: 90% applies to `crates/types`, `crates/rules` and `crates/families`. Pure files in services, `web/src/logic/` and the worker count in the 75%.
+- Reason: this is what `ci/coverage.sh` does. G-24 also tests each changed pure file.
+- Plan: no step. G-23 changes.
+
+**G-D7. `ci/scheduled.sh` and T08** (closes Z18, T08)
+- Result: T08 does not need the file, and the plan is already correct. The Files of T08 are only `worker/tests/t3_export.py`; `ci/scheduled.sh` is in its Uses.
+- The script installs the extra `train` and runs each `worker/tests/**/t3_*.py`.
+- Plan: no change.
+
+**G-D8. Decorated Python functions** (closes Z17, mutmut)
+- Decision: keep mutmut and state the limit in G-24. It does not mutate a function with a decorator, except a function whose only decorator is `@staticmethod` or `@classmethod`. A function with another decorator, for example `@property` or `@cache`, only calls a function with no decorator when it has a condition or a calculation.
+- Reason: the gap is wrong about `@staticmethod`. Tested with 3.10.0: `@staticmethod` and `@classmethod` got mutants; `@property` and `@cache` got none. The tool leaves the others out on purpose.
+- Plan: no step. G-24 changes. New rule ST-64, with review enforcement.
+
+**G-D9. Web change with no related test** (closes Z17, Stryker)
+- Decision: `web/stryker.config.json` gets `"vitest": { "related": false }`.
+- Tested with Stryker 9.6.1:
+
+| Setting | File with types only | Code with no test |
+| --- | --- | --- |
+| Now | Fails: "No tests were executed" | Fails with the same message |
+| `--allowEmpty` | Passes | Passes, which is wrong |
+| `related: false` | Passes: no mutant | Fails: 0% |
+
+- Cost: the first run executes all web tests. Each mutant still runs only the tests that reach it.
+- Plan: new step Z46, before `web-base`.
+
+**G-D10. Tests in another crate** (closes Z17, cargo-mutants)
+- Decision: a step that changes Rust code in a crate has its tests in the same crate. A test in another crate, for example `tests/pipeline`, comes in addition and does not count for G-24.
+- Reason: `cargo-mutants` runs only the tests of the changed package. All tests for each mutant would take much longer.
+- Checked: in the plan, each step after `guardrails` that names Rust source also names a test folder or test file of the same crate.
+- Plan: no step. G-24 changes. New rule ST-65, with review enforcement.
+
+**G-D11. Ignored test that no tier runs** (closes Z18, `#[ignore]`)
+- Decision: a new archtest, `tools/archtest/tests/tiers.rs`, refuses these:
+  - An ignored test whose function name does not start with `t3_`.
+  - A `t3_` test with no `#[ignore]`, which would run at T0.
+- The function needs the prefix; the prefix of the file is not sufficient. The profile `t3` selects by test name.
+- Tested: a prototype of 74 lines passes on the present tree and Clippy. It finds `#[ignore]`, `#[ignore = "…"]`, `cfg_attr(…, ignore)` and async tests. With an added ignored test `slow`, it fails and gives the file and line.
+- Plan: new step Z47. ST-51 and G-13 change. The note on `t3_` in `plan.md` says "functions".
+
+**G-D12. Size of a corrected step** (closes the point on Z17 and Z19)
+- Text for G-14: "`step.sh verify` applies `STEP_MAX` (400 changed lines) when a step is built. Review corrections go into the commit of their step, and no check measures it again. Z19 (489) and Z17 (449) became larger in this way. `STEP_MAX` stays 400, and no step is planned above it."
+- Checked: these are the only two commits of the chain above 400, with lock files left out.
+- Plan: no step.
+
+### Plan rows
+
+New chain: `check-gaps` | The mutation test and the test tiers have no gap | After `skeleton`. `web-base` comes after `api-auth, check-gaps`.
+
+| ID | Chain | Step | Reqs | Files | Uses | Proof |
+| --- | --- | --- | --- | --- | --- | --- |
+| Z46 | check-gaps | Run all web tests in the mutation test | - | `web/stryker.config.json` | `web/package.json`, `web/src/api/gen/events.ts`, `web/src/pages/Events.test.tsx` | `cd web && npm exec --no -- stryker run --mutate src/api/gen/events.ts` |
+| Z47 | check-gaps | Refuse an ignored test that no tier runs | - | `tools/archtest/tests/tiers.rs` | `tools/archtest/src/scan.rs`, `.config/nextest.toml` | `cargo test -p yw-archtest --test tiers --locked` |
+| S21 | store-alerts, after S14 | Save push subscriptions | R-163 | `crates/store/src/alerts.rs`, `crates/store/tests/subscriptions.rs` | `crates/store/src/db.rs#Db`, `crates/store/tests/common/mod.rs` | `cargo test -p yw-store --test subscriptions --locked` |
+
+- `check-gaps` comes after `skeleton`, because the Proof of Z46 needs a web test and the file with types of W01. With files of that form, the Proof fails now and passes with the change.
+- The chain is not `guardrails`, so a tester and an implementer build it. Neither file is a protected or CI file. In Z47 the test is the full mechanism, so the tester gives this as the reason why its Proof does not fail first.
+- `chains.sh --check --strict` passes with this chain, Z46, Z47 and the new After entry: 141 chains, 391 steps, critical path 108 as before. S21 and the changed rows are not in that run.
+
+| Changed step | Change |
+| --- | --- |
+| S01 | Files: add `crates/store/tests/common/mod.rs` |
+| S02 to S20 | Uses: add `crates/store/tests/common/mod.rs` |
+| H21 | Reqs: add R-360. Uses: add the subscription functions of S21 |
+| L04 | Reqs: add R-429, R-413. Uses: add the subscription functions of S21 |
+| W20 | R-526 also covers `replaces`. Files do not change |
+| W30 | Text of G-D4. Files do not change |
+| A07, X14 | Format of G-D2. Files do not change |
+
+### New and changed requirements
+
+| ID | Requirement | Acceptance check |
+| --- | --- | --- |
+| R-163 (new) | The store must keep one row for each push address. | The same address two times gives one row, with the last user; a replace saves the new row and deletes the old one, or does neither; an old address of another user stays |
+| R-360 (new) | The hub must replace the old subscription of a browser. | A POST with `replaces` leaves one row; an unknown `replaces` still saves the new row; an address of another user is not deleted |
+| R-429 (new) | The alert service must delete a subscription that the push service no longer knows. | 404 and 410 delete the row, and the next alert sends nothing to it; 400, 403, 429, 500 and no answer keep it |
+| R-413 | Meaning of a push failure (G-D1) | One user with a 410 and a 201: no email. One user with only a 410: one email. Two users, one with only errors: one email |
+| R-526 | The page sends the old address as `replaces` | After a new subscription, the call has both addresses; with no change it has no `replaces` |
+| R-636 | Refused cases of G-D2 | Another key, an empty `tester` or `device`, a `map_difference` of -3 or `true`, and a day that does not exist are refused |
+
+### Documents to change
+
+| File | Items |
+| --- | --- |
+| `standards.md` | ST-16 and ST-17 (test helper), ST-51; new ST-63, ST-64, ST-65 |
+| `architecture.md` | Device record table, `YW_DB_URL`, `/alerts/subscriptions` with `replaces`, Testing rows S, W and T |
+| `requirements.md` | R-413, R-526, R-636; new R-163, R-360, R-429; Edge cases |
+| `guardrails.md` | G-13, G-14, G-22, G-23, G-24, G-26 |
+| `plan.md` | Rows above, note on `t3_`, waves |
+
+ST-63 can have an archtest or review enforcement. I propose review: a diff in `worker/tests/` that builds a path above `worker/`.
