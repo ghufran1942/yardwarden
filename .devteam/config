@@ -68,7 +68,7 @@ AUTO_DESIGN=1
 AUTO_LAND=1
 # Space-separated globs. Chains touching these wait for /devteam:land.
 # Example: LAND_HOLD="migrations/* db/schema.* src/auth/* .env*"
-LAND_HOLD=""
+LAND_HOLD="docs/release/name-check.md"
 # Start a chain on top of its one unfinished After chain once that chain is reviewed.
 STACK=1
 # Run the t0 check at every step commit before a chain may auto-land.

@@ -2,5 +2,7 @@
 # Always protected: REVIEW.md and this file. .devteam/config and .github/workflows/* belong
 # to the integrator. docs/reference/digest/* belongs to the digester.
 docs/reference/*
+# Only a person signs the name check of a release (R-655).
+docs/release/name-check.md
 # Example:
 # tests/golden/*
