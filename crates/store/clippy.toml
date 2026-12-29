@@ -17,7 +17,15 @@ disallowed-methods = [
   { path = "sqlx::AssertSqlSafe", reason = "SQL uses bound parameters only (ST-17)" },
   { path = "sqlx::QueryBuilder::new", reason = "SQL uses bound parameters only (ST-17)" },
   { path = "sqlx::QueryBuilder::push", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder::with_arguments", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder::separated", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder::push_values", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::query_builder::Separated::push", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::query_builder::Separated::push_unseparated", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::string::String::leak", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::boxed::Box::leak", reason = "SQL uses bound parameters only (ST-17)" },
 ]
 disallowed-types = [
   { path = "sqlx::AssertSqlSafe", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder", reason = "SQL uses bound parameters only (ST-17)" },
 ]
