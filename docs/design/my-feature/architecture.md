@@ -1,6 +1,6 @@
 # Architecture: my-feature
 
-`D-n` is a design decision of this file. `D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13` and `G-D1` to `G-D12` are entries of `decisions.md`.
+`D-n` is a design decision of this file. `D0` to `D17`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12` and `G-E1` to `G-E20` are entries of `decisions.md`.
 "Start value" has the meaning that `decisions.md` gives it.
 
 ## Scope
@@ -99,6 +99,7 @@ The guardrails chain creates each crate, its dependencies and each module file b
 | `crates/agent/src/` | `restart`, `update`, `address`, `disk`, `install`, `native`, `join`, `migrate`, `standby`, `run` |
 
 Each service crate has a library and one `main.rs`. `run.rs` starts the modules of the service (D-42).
+`main.rs` reads `kit::config::Config`, connects to the bus and starts the library. A bad setting gives one log line with its code and exit 2. After the start there is one log line `started`. SIGTERM and SIGINT stop the program with exit 0 (G-E10). The program of the device agent does the same for `yw-agent run`.
 The web package has `web/src/pages/`, `parts/`, `logic/`, `api/`, `text/`, and `web/src/sw/` with its own `tsconfig.json` and its own build, `web/vite.sw.config.ts`, for the service worker (D-53). The browser tests are in `web/e2e/`. The worker package has `client`, `main`, `coco`, `split`, `job`, `train_yolo`, `train_rfdetr`, `export`.
 
 ## Interfaces
@@ -109,22 +110,29 @@ No interface exists before this design, so no caller observes a present behaviou
 
 | Type | Shape |
 | --- | --- |
-| `CameraId`, `DeviceId`, `UserId`, `ZoneId`, `ModelId`, `JobId` | UUID version 7, lower-case text |
+| `CameraId`, `DeviceId`, `UserId`, `ZoneId`, `ModelId`, `JobId` | UUID. `kit::ids` makes version 7. Input: each text form of `uuid` 1.30.0, with any version. Output: lower case with hyphens. Code compares IDs as values, never as text; a path and a topic have the printed form (G-E5). All are in `ids.rs` |
 | `EventId` | UUID version 8 from the first 16 bytes of SHA-256 of `camera_id|person_track_start_us` (D-8) |
 | `TrackId` | `camera_id` plus a 64-bit number that starts at the track start time in microseconds |
-| `Instant` | Signed 64-bit UTC microseconds. JSON: integer |
-| `Seconds`, `Millis` | Non-negative durations |
-| `Fps` | 1 to 30 (S1-C50) |
+| `Instant` | Signed 64-bit UTC microseconds. JSON: integer. `since(self, earlier) -> Option<Seconds>`; `None` when `earlier` is later |
+| `Seconds` | Finite number, 0 or more, with fractions. `try_from(f64)`, read with `get()` |
+| `Millis` | `Millis(pub u64)`, no check |
+| `Fps` | Whole number 1 to 30 (S1-C50), for a setting or a set rate. In `camera.rs`. A measured stream rate is a plain number in its message |
 | `Score` | 0.0 to 1.0 |
-| `Percent` | 0 to 100 |
-| `NormBox` | `{left, top, right, bottom}`, each 0.0 to 1.0, `left < right`, `top < bottom` (A16) |
+| `Label` | Name of an object class, 1 to 64 characters: lower-case ASCII letters, digits, `-`, `_`, and single spaces between words. COCO names stay as they are, for example `traffic light`. The type checks the form only; `labels[]` of the model manifest is the only list of names (G-E1, G-E2) |
+| `ImageLabel` | Label of a training image, in `label.rs` |
+| `Percent` | 0 to 100, with fractions. In `settings.rs`. Not for load, which can be above 100 |
+| `NormPoint` | `{x, y}`, each 0.0 to 1.0 of the full image. Private fields, read methods |
+| `NormBox` | `{left, top, right, bottom}`, each 0.0 to 1.0, `left < right`, `top < bottom`, also after rounding to 6 decimals (A16, G-E3). Private fields, read methods |
 | `Detection` | `{label, score, box}` (S1-I32) |
+| `Tensor` | `f32` values and a shape, row-major. The product of the shape is the number of values: a dimension of 0 has no values, an empty shape is one value. NaN and infinite values are permitted; the decoder removes the row, and a vector with such a value is refused (G-E8) |
 | `Zone` | `{id, camera_id, kind, name, points[], inward?, facing_deg?, door_id?}`; `kind` = `door`, `approach`, `yard`, `window`, `fence`, `mask` (A23) |
 | `Mode` | `home`, `away`, `night` |
 | `EventKind` | `approach`, `fence_crossing`, `peeking` |
 | `Level` | `record_only` < `notify` < `urgent` |
-| `Problem` | RFC 9457 object plus `fields[]` |
-| `Secret<T>` | Prints `[redacted]` |
+| `Problem` | RFC 9457 object plus `fields[]`. One function gives the code of a `serde_json` error, by the Defaults of `requirements.md` (G-E4) |
+| `Secret<T>` | `Debug`, `Display` and JSON give `[redacted]`. JSON is read but not written, so a value that is stored as JSON is lost (ST-29) |
+
+The text of each value error of `yw-types` that has a `Problem` code starts with `<code>: `. The errors of `Tensor`, `Secret` and the ID text have no code in their text. `six_decimals` in `geometry.rs` is the only rule for 6 decimals; `Score` and `Percent` use it.
 
 ### Bus messages (MQTT 5, JSON, UTF-8)
 
@@ -180,6 +188,8 @@ pub trait FrameSource: Send {
 }
 pub fn register(registry: &mut Registry);   // one for each adapter crate
 ```
+
+`TensorBatch` is in `infer.rs`. It joins the images of a group, each of shape (C, H, W), to one tensor (N, C, H, W). Images of unequal shape give `Unsupported`. `run` gives one tensor for each model output, in the order of `output.names[]` of the manifest, each with N as its first dimension. With N = 0 it gives an empty list and does not run the model. A `TensorError` becomes `Failed` in an adapter and `unsupported_layout` in a decoder (G-E8).
 
 `AdapterReport`: `{id, device, free_memory_bytes, families[], formats[], measured_dps, can_train, experimental, shares_frames}` (S1-I33). `AdapterError`: `Unavailable`, `Unsupported {what}`, `OutOfMemory`, `Failed {detail}`.
 
@@ -268,7 +278,7 @@ One schema for SQLite and PostgreSQL. Instants are `BIGINT` microseconds. IDs ar
 | `0002_media.sql` | `segments`, `motion_minutes`, `clips`, `volumes` |
 | `0003_tracks.sql` | `tracks`, `track_chunks` |
 | `0004_users.sql` | `users`, `sessions`, `guests`, `tokens`, `activity` |
-| `0005_alerts.sql` | `alerts`, `deliveries`, `subscriptions`, `schedules`, `warnings` |
+| `0005_alerts.sql` | `alerts`, `deliveries`, `subscriptions`, `schedules`, `warnings`. `subscriptions.user_id` references `users(id)` with `ON DELETE CASCADE` (G-E12) |
 | `0006_models.sql` | `models`, `model_files`, `labels`, `label_images`, `jobs`, `comparisons` |
 | `0007_enrich.sql` | `people`, `faces`, `plates`, `sounds`, `vectors`, `routines` |
 
@@ -310,6 +320,8 @@ An adapter is experimental if it is in `experimental` or has no `pass` record (R
 ### Model catalog entry (`manifest.json`)
 
 `{id, family, task, version, size, licence, licence_url, sha256, url?, supply, input {width, height, layout, scale, mean, std}, output {layout, names[]}, labels[], score_low, score_high, match_limit?, training}`. `supply` = `platform` or `user_file`.
+
+A decoder takes the name of a class from `labels[]` by its number. It removes and counts a row with another class number, and a box with no area after the cut at the image edge (G-E2, G-E3).
 
 | Task | Model | Licence basis | `supply` | On by default |
 | --- | --- | --- | --- | --- |
@@ -402,7 +414,7 @@ All other settings are in the database and change with no restart.
 | D-39 | The community list is a checked JSON file in the repository and in each release. | A server | S1-X02 |
 | D-40 | Snapshots and best frames come from the recorder's 10 s memory in high quality. After 500 ms with no answer the motion service gives the low-resolution still. The recorder keeps this memory in each recording mode. | Send images with each detection message | Bus load; faces and plates need the high-resolution stream; D12 needs raw images |
 | D-41 | Each route group has its own description file. | One file for all routes | Chains that run together must not share a file (D-1) |
-| D-42 | The first step of a service writes `run.rs` and an empty `start` function in each module. Later chains fill the functions. | Each chain edits `run.rs` | Chains that run together must not share a file (D-1) |
+| D-42 | The first step of a service writes `run.rs` and an empty `start` function in each module. Later chains fill the functions. In the skeleton, `main.rs` stays empty for the stream, motion, detection, engine and API services; a later step writes it when `kit::config` exists (G-E10). | Each chain edits `run.rs` | Chains that run together must not share a file (D-1). The pipeline test uses the libraries (D-3) |
 | D-43 | The bus client is `rumqttc-v5-next` at exactly 0.35.0, under the name `rumqttc`, with `use-rustls-no-provider`. Only `crates/kit/src/bus.rs` uses it. | `rumqttc` 0.25.1 | Its TLS needs a `rustls-webpki` with five advisories (G-A1) |
 | D-44 | Named time zones and local time use `jiff` with the features `alloc` and `tzdb-bundle-always` and no `std`. | `chrono` with `chrono-tz` | Both are unmaintained (G-A3); with no `std` the pure crates cannot read the clock (ST-21) |
 | D-45 | The store uses fixed SQL text. An optional filter is a bound parameter. | A query builder | A builder accepts any built string (G-A4, ST-17) |
@@ -418,7 +430,7 @@ All other settings are in the database and change with no restart.
 | D-55 | The worker connects only to the worker listener. The pairing code has the form of D-49. The worker reads the CA certificate, compares it with the code, and then sends the secret on a new connection that trusts only this CA. | A worker certificate; plain HTTP until a secure address exists | D16; the worker has no key library (G-B20) |
 | D-56 | A private build makes the images on the CI runner and discards them after the tests. The job `stack` of `.github/workflows/t2.yml` does this. No job of `t2.yml` or `release.yml` sends an image to a registry or keeps an artifact. | Images in a registry | Files of a public repository can be public too (D14, S1-R306) |
 | D-57 | The T2 jobs are in `.github/workflows/t2.yml` with `workflow_call`. `ci.yml` and `release.yml` call it. `release.yml` keeps the release gate, the workflow check and T1. | A callable `ci.yml` | One definition of T2; `ci.yml` would bring its schedule, branch conditions and T3 artifacts into a release (G-C7) |
-| D-58 | A push address is unique in `subscriptions`, and the row belongs to the last user who sent it. The alert service deletes a row when the push service answers 404 or 410. The page sends the last address as `replaces`, and the hub saves the new row and deletes the old row of the same user in one transaction. The push path fails for an alert when one user who had a subscription at the start of the send gets no 2xx answer, or when there is no subscription. | Delete by the status code only | A push service can answer 201 for a replaced subscription, and the hub then counts a lost alert as delivered (G-D1) |
+| D-58 | A push address is unique in `subscriptions`, and the row belongs to the last user who sent it. The alert service deletes a row when the push service answers 404 or 410. The page sends the last address as `replaces`, and the hub saves the new row and deletes the old row of the same user in one transaction. The rows of a deleted user go with the user, by the foreign key (G-E12). The push path fails for an alert when one user who had a subscription at the start of the send gets no 2xx answer, or when there is no subscription. | Delete by the status code only | A push service can answer 201 for a replaced subscription, and the hub then counts a lost alert as delivered (G-D1) |
 | D-59 | A test of `yw-store` uses the PostgreSQL server of `YW_DB_URL`, each test in its own schema `yw_test_<process ID>_<counter>`, which `options[search_path]` in the address selects. With no `YW_DB_URL` it uses a new SQLite file. Tests of other crates always use SQLite. `crates/store/tests/common/mod.rs` makes the address, drops an old schema of this name first, and drops only a schema of this name. | One database for each test | CI has one server for all tests (G-D3); a fixed `DO` block can make a schema with no built SQL text (ST-17) |
 
 ## Testing
