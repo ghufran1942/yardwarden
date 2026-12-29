@@ -4,7 +4,8 @@ use std::{error::Error, path::Path};
 
 use yw_archtest::scan;
 
-/// Crates that open a connection to a server of HTTP, mail or Web Push.
+/// Crates that open a connection to a server of HTTP, mail, Web Push or
+/// WebSocket.
 const CLIENTS: &[&str] = &[
     "reqwest",
     "hyper",
@@ -12,6 +13,8 @@ const CLIENTS: &[&str] = &[
     "ureq",
     "lettre",
     "web_push",
+    "tungstenite",
+    "tokio_tungstenite",
 ];
 
 /// "Outbound modules" in `architecture.md`, and the client of the service kit
@@ -78,7 +81,8 @@ fn tests_do_not_sleep() -> Result<(), Box<dyn Error>> {
 fn each_client_library_is_found_outside_the_outbound_modules() -> Result<(), Box<dyn Error>> {
     let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("clients");
     let each = "use reqwest::Client;\nuse hyper::Server;\nuse hyper_util::rt;\nuse ureq;
-use lettre::Message;\nuse web_push::Urgency;\nuse hyperlink::a;
+use lettre::Message;\nuse web_push::Urgency;\nuse tungstenite::connect;
+use tokio_tungstenite as ws;\nuse hyperlink::a;
 #[cfg(test)]\nuse reqwest::Test;";
     let call = "fn f() { reqwest::get(); }";
     let mut files = vec![
@@ -115,6 +119,8 @@ use lettre::Message;\nuse web_push::Urgency;\nuse hyperlink::a;
             "crates/a/src/lib.rs:4: ureq",
             "crates/a/src/lib.rs:5: lettre::Message",
             "crates/a/src/lib.rs:6: web_push::Urgency",
+            "crates/a/src/lib.rs:7: tungstenite::connect",
+            "crates/a/src/lib.rs:8: tokio_tungstenite",
             "services/b/src/lib.rs:1: reqwest::get",
             "services/c/src/lib.rs:2: ureq::get",
         ]
