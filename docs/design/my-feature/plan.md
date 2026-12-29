@@ -8,6 +8,9 @@
 - A chain that finds a missing field in a shared type stops and asks for an enabling step.
 - The steps of `guardrails` run in the order of the rows, not of the IDs. Z27 comes after Z19, because it checks both workflow files. Z20 comes before Z13, because the test of Z13 refuses a `TODO` in `CLAUDE.md` (G-34).
 - Z39 to Z44 come after Z15, which was active when they were added. Fixed order: Z39 before Z40, because the test of Z40 finds the paths of Z39; Z42 before Z43; then Z15, Z44, Z17, Z18, because Z44 moves the T2 jobs that Z15 changes.
+- Z45 comes after Z18 and closes the gap of G-24. All but 6 of the Rust mutants are in `scan.rs`. `tests/scan.rs` tests each public function of `scan.rs` with short samples. `scan::files` reads a folder that the test makes below `CARGO_TARGET_TMPDIR`.
+- Z45 corrects one fault that these tests find: `scan::tokens` stops one sign too early at the character `'\''` and gives a false token `'`. No other behaviour of `scan.rs` changes.
+- The Proof of Z45 requires 170 found mutants of about 199 in `scan.rs` (85%); the limit of 70% in `ci/mutants.sh` does not change. It takes three minutes on 10 cores. It removes `CARGO_TARGET_DIR`, because the parallel mutant builds must not share a build folder.
 - Z17 removes the section "Not in the workflow yet" from `docs/release/README.md`.
 - A07 creates `docs/devices.json` with all nine adapters in `experimental`. X14 tests its format; Z43 has the gate of the release (R-636).
 - C01 to C07: each type that the API shows derives `utoipa::ToSchema` (ST-33).
@@ -238,6 +241,7 @@
 | Z44 | guardrails | Move the T2 jobs to a called workflow | R-654 | .github/workflows/t2.yml, .github/workflows/ci.yml, .github/workflows/release.yml, ci/release-check.sh | ci/audit.sh, ci/tools.sh | - | `bash ci/check.sh files && bash ci/release-check.sh --self-test` |
 | Z17 | guardrails | Add the remaining T2 jobs | R-151, R-654 | ci/coverage.sh, ci/mutants.sh, web/stryker.config.json, .gitignore, .github/workflows/t2.yml, docs/release/README.md | ci/tools.sh | - | `bash ci/check.sh files` |
 | Z18 | guardrails | Add the scheduled job | - | ci/scheduled.sh, .github/workflows/ci.yml | ci/mutants.sh | - | `bash ci/check.sh files` |
+| Z45 | guardrails | Test the source scan with short samples | - | tools/archtest/tests/scan.rs, tools/archtest/src/scan.rs | tools/archtest/src/lib.rs, ci/tools.sh | - | `cargo test -p yw-archtest --test scan --locked && eval "$(bash ci/tools.sh --env)" && rm -rf target/scan && mkdir -p target/scan && { env -u CARGO_TARGET_DIR cargo mutants --file tools/archtest/src/scan.rs -j 4 --timeout 5 --cargo-arg=--locked --copy-vcs=true --output target/scan -- --test scan; test "$(awk 'END { print NR }' target/scan/mutants.out/caught.txt target/scan/mutants.out/timeout.txt)" -ge 170; }` |
 | C01 | skeleton | Add the basic types | R-001, R-002, R-004, R-005 | crates/types/src/ids.rs, crates/types/src/time.rs, crates/types/src/geometry.rs, crates/types/src/detection.rs, crates/types/src/tensor.rs, crates/types/src/secret.rs, crates/types/tests/basic.rs | - | docs/reference/digest/cards/product-requirements.md, docs/reference/digest/cards/hardware-adapters.md | `cargo test -p yw-types --test basic --locked` |
 | C02 | skeleton | Add the event types | R-006, R-007 | crates/types/src/zone.rs, crates/types/src/track.rs, crates/types/src/event.rs, crates/types/src/mode.rs, crates/types/tests/zone.rs | crates/types/src/geometry.rs#NormBox, crates/types/src/ids.rs#ZoneId | docs/reference/digest/cards/intrusion-rules.md | `cargo test -p yw-types --test zone --locked` |
 | C03 | skeleton | Add the pipeline messages | R-003 | crates/types/src/topic.rs, crates/types/src/msg.rs, crates/types/src/names.rs, crates/types/src/problem.rs, crates/types/tests/messages.rs, crates/types/tests/samples/ | crates/types/src/detection.rs#Detection, crates/types/src/event.rs#EventKind | docs/reference/digest/cards/services-architecture.md | `cargo test -p yw-types --test messages --locked` |
@@ -588,7 +592,7 @@
 ```
 Wave | Chains that can run together
 --- | ---
-1 | guardrails (44)
+1 | guardrails (45)
 2 | skeleton (24)
 3 | types (4), rules-track (3), rules-level (2), worker-base (5), framebus-tcp (1)
 4 | rules-fence (2), rules-peek (2), families-post (3), kit-bus (5), kit-run (4), kit-data (4), store-config (3), store-media (3), store-users (3), store-alerts (1), store-models (3), store-enrich (3), deploy-worker (1), rules-routine (2)
@@ -602,8 +606,8 @@ Wave | Chains that can run together
 12 | cluster-tests (1)
 13 | release (1)
 
-140 chains, 388 steps. Widest wave: 25 chains. Longest chain: 44 steps.
-Critical path: 107 of 388 steps.
+140 chains, 389 steps. Widest wave: 25 chains. Longest chain: 45 steps.
+Critical path: 108 of 389 steps.
 ```
 
 ## Open questions
