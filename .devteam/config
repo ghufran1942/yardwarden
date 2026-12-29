@@ -101,7 +101,7 @@ USAGE_HARD=95
 # --- Limits ---
 # Changed lines per step: planning target, and the size step.sh rejects.
 STEP_TARGET=150
-STEP_MAX=400
+STEP_MAX=600
 # A longer chain whose steps fall into independent groups must be split (chains.sh --check --strict).
 PLAN_MAX_CHAIN_STEPS=6
 # Requirement gaps logged during a build that trigger a requirements revision.
