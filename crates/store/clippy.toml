@@ -1,0 +1,37 @@
+# Clippy reads this file in place of the root clippy.toml: keep the root keys.
+# ST-03, ST-31: tests may fail loudly.
+allow-dbg-in-tests = true
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true
+allow-unwrap-in-tests = true
+# ST-24: a public function has no boolean parameter.
+max-fn-params-bools = 0
+# ST-17: SQL uses bound parameters only.
+disallowed-macros = [
+  { path = "std::format", reason = "SQL uses bound parameters only (ST-17)" },
+]
+disallowed-methods = [
+  { path = "sqlx::raw_sql", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::AssertSqlSafe", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder::new", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder::push", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder::with_arguments", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder::separated", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder::push_values", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::query_builder::Separated::push", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::query_builder::Separated::push_unseparated", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::string::String::leak", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::boxed::Box::leak", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::vec::Vec::leak", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::ffi::OsString::leak", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::path::PathBuf::leak", reason = "SQL uses bound parameters only (ST-17)" },
+]
+disallowed-types = [
+  { path = "sqlx::AssertSqlSafe", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "sqlx::QueryBuilder", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::sync::LazyLock", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::sync::OnceLock", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "tokio::sync::OnceCell", reason = "SQL uses bound parameters only (ST-17)" },
+]

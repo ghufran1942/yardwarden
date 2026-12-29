@@ -1,0 +1,125 @@
+# Required tests (G-13): when a source file has code, its test file must have
+# code. One table for each rule of standards.md. A line is "source" = "test".
+
+# Each store query runs on both databases.
+[ST-16]
+"crates/store/src/db.rs" = "crates/store/tests/db.rs"
+"crates/store/src/events.rs" = "crates/store/tests/events.rs"
+"crates/store/src/settings.rs" = "crates/store/tests/settings.rs"
+"crates/store/src/cameras.rs" = "crates/store/tests/cameras.rs"
+"crates/store/src/devices.rs" = "crates/store/tests/devices.rs"
+"crates/store/src/segments.rs" = "crates/store/tests/segments.rs"
+"crates/store/src/motion.rs" = "crates/store/tests/motion.rs"
+"crates/store/src/saves.rs" = "crates/store/tests/saves.rs"
+"crates/store/src/tracks.rs" = "crates/store/tests/tracks.rs"
+"crates/store/src/users.rs" = "crates/store/tests/users.rs"
+"crates/store/src/guests.rs" = "crates/store/tests/guests.rs"
+"crates/store/src/audit.rs" = "crates/store/tests/audit.rs"
+"crates/store/src/alerts.rs" = "crates/store/tests/alerts.rs"
+"crates/store/src/models.rs" = "crates/store/tests/models.rs"
+"crates/store/src/labels.rs" = "crates/store/tests/labels.rs"
+"crates/store/src/jobs.rs" = "crates/store/tests/jobs.rs"
+"crates/store/src/people.rs" = "crates/store/tests/people.rs"
+"crates/store/src/search.rs" = "crates/store/tests/search.rs"
+"crates/store/src/routines.rs" = "crates/store/tests/routines.rs"
+"crates/store/src/zones.rs" = "crates/store/tests/cameras.rs"
+"crates/store/src/sessions.rs" = "crates/store/tests/users.rs"
+
+# No password in a log line. A service has no log marker test in its first
+# steps, so the source is the other test of the step that brings it.
+[ST-30]
+"crates/kit/src/log.rs" = "crates/kit/tests/log.rs"
+"services/stream/tests/reconnect.rs" = "services/stream/tests/log_marker.rs"
+"services/recorder/tests/index.rs" = "services/recorder/tests/log_marker.rs"
+"services/motion/tests/send_levels.rs" = "services/motion/tests/log_marker.rs"
+"services/detection/tests/serve.rs" = "services/detection/tests/log_marker.rs"
+"services/engine/tests/settings.rs" = "services/engine/tests/log_marker.rs"
+"services/enrichment/tests/faces.rs" = "services/enrichment/tests/log_marker.rs"
+"services/api/tests/cameras.rs" = "services/api/tests/log_marker.rs"
+"services/coordinator/tests/device_lost.rs" = "services/coordinator/tests/log_marker.rs"
+"services/alert/tests/email.rs" = "services/alert/tests/log_marker.rs"
+"services/playback/tests/stream.rs" = "services/playback/tests/log_marker.rs"
+"services/models/tests/pair.rs" = "services/models/tests/log_marker.rs"
+"crates/agent/tests/join.rs" = "crates/agent/tests/log_marker.rs"
+
+# Each route declares its permission.
+# The source is the file that comes with the test. A service has empty modules
+# before their tests exist (D-42).
+[ST-32]
+"docs/api/audit.json" = "services/api/tests/openapi.rs"
+
+# Each route group equals its OpenAPI file, which comes with the test (D-42).
+# The worker routes are in jobs.json.
+[ST-33]
+"docs/api/session.json" = "services/api/tests/session.rs"
+"docs/api/audit.json" = "services/api/tests/audit.rs"
+"docs/api/users.json" = "services/api/tests/users.rs"
+"docs/api/cameras.json" = "services/api/tests/cameras.rs"
+"docs/api/zones.json" = "services/api/tests/zones.rs"
+"docs/api/recording.json" = "services/api/tests/recording.rs"
+"docs/api/settings.json" = "services/api/tests/settings.rs"
+"docs/api/events.json" = "services/api/tests/events.rs"
+"docs/api/internal.json" = "services/api/tests/internal.rs"
+"docs/api/modes.json" = "services/api/tests/modes.rs"
+"docs/api/alerts.json" = "services/api/tests/alerts.rs"
+"docs/api/playback.json" = "services/api/tests/playback.rs"
+"docs/api/devices.json" = "services/api/tests/devices.rs"
+"docs/api/backup.json" = "services/api/tests/backup.rs"
+"docs/api/ruletest.json" = "services/api/tests/ruletest.rs"
+"docs/api/health.json" = "services/api/tests/health.rs"
+"docs/api/models.json" = "services/api/tests/models.rs"
+"docs/api/labels.json" = "services/api/tests/labels.rs"
+"docs/api/jobs.json" = "services/api/tests/jobs.rs"
+"docs/api/enrich.json" = "services/api/tests/enrich_data.rs"
+"docs/api/people.json" = "services/api/tests/people.rs"
+"docs/api/cluster.json" = "services/api/tests/cluster.rs"
+"docs/api/search.json" = "services/api/tests/search.rs"
+"docs/api/talk.json" = "services/api/tests/talk.rs"
+"docs/api/guests.json" = "services/api/tests/guests.rs"
+"docs/api/evidence.json" = "services/api/tests/evidence.rs"
+"docs/api/routines.json" = "services/api/tests/routines.rs"
+"docs/api/community.json" = "services/api/tests/community.rs"
+"docs/api/video.json" = "services/api/tests/live_video.rs"
+"docs/api/setup.json" = "services/api/tests/setup_code.rs"
+
+# Errors are application/problem+json. Source as for ST-32.
+[ST-34]
+"docs/api/audit.json" = "services/api/tests/openapi.rs"
+
+# An upload of another model format is refused. Sources that come with or
+# after the test (D-42).
+[ST-43]
+"services/models/tests/deploy.rs" = "services/models/tests/upload.rs"
+"docs/api/models.json" = "services/api/tests/models.rs"
+
+# The frames of one clip are in one split.
+[ST-49]
+"worker/src/yw_worker/split.py" = "worker/tests/test_split.py"
+
+# axe on each page test. The source is the file that comes with the test,
+# because the page stubs have code before their tests exist.
+[ST-54]
+"web/src/text/events.ts" = "web/src/pages/Events.test.tsx"
+"web/src/text/event.ts" = "web/src/pages/Event.test.tsx"
+"web/src/text/law.ts" = "web/src/pages/Privacy.test.tsx"
+"web/src/text/signin.ts" = "web/src/pages/SignIn.test.tsx"
+"web/src/text/playback.ts" = "web/src/pages/Playback.test.tsx"
+"web/src/text/zones.ts" = "web/src/pages/Zones.test.tsx"
+"web/src/text/settings.ts" = "web/src/pages/Recording.test.tsx"
+"web/src/text/modes.ts" = "web/src/pages/Modes.test.tsx"
+"web/src/text/setup.ts" = "web/src/pages/Setup.test.tsx"
+"web/src/text/alerts.ts" = "web/src/pages/Alerts.test.tsx"
+"web/src/text/ruletest.ts" = "web/src/pages/RuleTest.test.tsx"
+"web/src/text/models.ts" = "web/src/pages/Models.test.tsx"
+"web/src/text/labels.ts" = "web/src/pages/Labels.test.tsx"
+"web/src/text/cluster.ts" = "web/src/pages/Cluster.test.tsx"
+"web/src/text/check.ts" = "web/src/pages/Check.test.tsx"
+"web/src/text/access.ts" = "web/src/pages/Access.test.tsx"
+"web/src/text/system.ts" = "web/src/pages/System.test.tsx"
+"web/src/text/extras.ts" = "web/src/pages/Extras.test.tsx"
+"web/src/parts/FocusSettings.tsx" = "web/src/pages/Live.test.tsx"
+"web/src/parts/LawNotice.tsx" = "web/src/parts/LawNotice.test.tsx"
+
+# Old message samples still parse.
+[ST-57]
+"crates/types/src/msg.rs" = "crates/types/tests/messages.rs"

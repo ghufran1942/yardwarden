@@ -1,0 +1,9 @@
+# ST-03, ST-31: tests may fail loudly.
+allow-dbg-in-tests = true
+allow-expect-in-tests = true
+allow-indexing-slicing-in-tests = true
+allow-panic-in-tests = true
+allow-print-in-tests = true
+allow-unwrap-in-tests = true
+# ST-24: a public function has no boolean parameter.
+max-fn-params-bools = 0
