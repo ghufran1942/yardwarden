@@ -2,9 +2,11 @@ name: t2
 
 # Owned by the integrator agent. The T2 jobs, one definition for ci.yml and
 # release.yml (D-57). ci/release-check.sh guards this file (G-32).
-#   checks  audit of the dependencies and licences, secret scan
-#   stack   the images and the tests of the stack (G-25, D-56)
-# Coverage, mutation testing and the browser test: not yet.
+#   checks    audit of the dependencies and licences, secret scan
+#   code      line coverage (G-23), mutation testing of the changes against
+#             origin/dev (G-24), the store tests on PostgreSQL (G-22)
+#   stack     the images, the tests of the stack (G-25, D-56), the browser test (G-26)
+# A part with no test yet says so and passes.
 # The repository is public. No job has a secret or a write permission, and no
 # step sends an image to a registry or keeps one as an artifact.
 on:
@@ -59,6 +61,99 @@ jobs:
           echo "$SHA256  gitleaks_${VERSION}_linux_x64.tar.gz" | sha256sum -c -
           tar -xzf "gitleaks_${VERSION}_linux_x64.tar.gz" gitleaks
           ./gitleaks git --redact --no-banner "$GITHUB_WORKSPACE"
+
+  code:
+    runs-on: ubuntu-24.04
+    services:
+      # Only this job can reach it, and it holds test data only.
+      postgres:
+        image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1" --health-interval 5s
+          --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+
+      - name: Cache of the test programs
+        uses: actions/cache@v4
+        with:
+          path: .devteam/cache/tools
+          key: tools-${{ runner.os }}-${{ hashFiles('ci/tools.lock') }}
+
+      - name: Install the toolchains
+        env:
+          UV: uv-x86_64-unknown-linux-gnu
+          UV_SHA256: 8681d8921e7d520fb368991dcf5f9c1905b80f5bf2a265a0ed085c8d8e342477
+          NEXTEST: cargo-nextest-0.9.154-x86_64-unknown-linux-gnu
+          NEXTEST_SHA256: 4168dffaa1d41dd9490c7027e4f59fe654d0a139cebcc96bf418d42c7c4b0e31
+          LLVMCOV: cargo-llvm-cov-x86_64-unknown-linux-gnu
+          LLVMCOV_SHA256: d01fe75620737e7319bedcee93cd3a44d312ed0c0702cff6d4ea3e1a1f98b482
+          MUTANTS: cargo-mutants-x86_64-unknown-linux-gnu
+          MUTANTS_SHA256: dfe6dc37d0342c891d2829b5a695aa57c2d0edecef7e7d0399a30cc6e206411e
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          pushd "$RUNNER_TEMP"
+          get() { # <release URL> <name> <sha256> <tar option>...
+            curl -sSfLO "$1/$2.tar.gz"
+            echo "$3  $2.tar.gz" | sha256sum -c -
+            tar -xzf "$2.tar.gz" -C bin "${@:4}"
+          }
+          get https://github.com/astral-sh/uv/releases/download/0.12.6 "$UV" "$UV_SHA256" --strip-components=1 "$UV/uv"
+          "$RUNNER_TEMP/bin/uv" python install 3.13.15
+          get https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154 "$NEXTEST" "$NEXTEST_SHA256"
+          get https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.4 "$LLVMCOV" "$LLVMCOV_SHA256"
+          get https://github.com/sourcefrog/cargo-mutants/releases/download/v27.1.0 "$MUTANTS" "$MUTANTS_SHA256"
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+          popd
+          rustup toolchain install
+          rustup component add llvm-tools
+          bash ci/tools.sh
+
+      - name: Line coverage (G-23)
+        run: bash ci/coverage.sh
+
+      - name: Mutation testing (G-24)
+        if: success() || failure()
+        run: bash ci/mutants.sh
+
+      # The tests take the database from YW_DB_URL. A run that writes no row
+      # there did not test PostgreSQL, and fails.
+      - name: Store tests on PostgreSQL (G-22)
+        if: success() || failure()
+        env:
+          YW_DB_URL: postgres://postgres@127.0.0.1:5432/postgres
+        run: |
+          set -euo pipefail
+          if [ -z "$(git ls-files 'crates/store/tests/*.rs')" ]; then
+            echo "::notice::No store tests yet"
+            exit 0
+          fi
+          rows() {
+            sleep 2 # The server reports its counts with a delay.
+            psql "$YW_DB_URL" -Atc "select sum(tup_inserted) from pg_stat_database
+              where datname is null or datname not like 'template%'"
+          }
+          before=$(rows)
+          tools_env=$(bash ci/tools.sh --env)
+          eval "$tools_env"
+          cargo nextest run --locked --no-tests=fail --test-threads=1 -p yw-store
+          after=$(rows) # "set -e" does not see a failure inside a test.
+          if [ "$after" -le "$before" ]; then
+            echo "::error::The store tests wrote nothing to PostgreSQL; they must use YW_DB_URL"
+            exit 1
+          fi
 
   stack:
     runs-on: ubuntu-24.04
@@ -119,3 +214,16 @@ jobs:
             fi
           done
           [ "$ran" -eq 1 ] || echo "::notice::No tests of the stack yet"
+
+      # This is the only job that installs Chromium.
+      - name: Browser test (G-26)
+        run: |
+          set -euo pipefail
+          if [ ! -f web/playwright.config.ts ]; then
+            echo "::notice::No browser test yet: web/playwright.config.ts is not there"
+            exit 0
+          fi
+          npm ci --prefix web --no-audit --no-fund
+          cd web
+          npm exec --no -- playwright install --with-deps chromium
+          npm exec --no -- playwright test
