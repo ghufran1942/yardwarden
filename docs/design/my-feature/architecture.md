@@ -1,6 +1,6 @@
 # Architecture: my-feature
 
-`D-n` is a design decision of this file. `D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11` and `G-B1` to `G-B20` are entries of `decisions.md`.
+`D-n` is a design decision of this file. `D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20` and `G-C1` to `G-C10` are entries of `decisions.md`.
 "Start value" has the meaning that `decisions.md` gives it.
 
 ## Scope
@@ -99,7 +99,7 @@ The guardrails chain creates each crate, its dependencies and each module file b
 | `crates/agent/src/` | `restart`, `update`, `address`, `disk`, `install`, `native`, `join`, `migrate`, `standby`, `run` |
 
 Each service crate has a library and one `main.rs`. `run.rs` starts the modules of the service (D-42).
-The web package has `web/src/pages/`, `parts/`, `logic/`, `api/`, `text/`, and `web/src/sw/` with its own `tsconfig.json` for the service worker (D-53). The browser tests are in `web/e2e/`. The worker package has `client`, `main`, `coco`, `split`, `job`, `train_yolo`, `train_rfdetr`, `export`.
+The web package has `web/src/pages/`, `parts/`, `logic/`, `api/`, `text/`, and `web/src/sw/` with its own `tsconfig.json` and its own build, `web/vite.sw.config.ts`, for the service worker (D-53). The browser tests are in `web/e2e/`. The worker package has `client`, `main`, `coco`, `split`, `job`, `train_yolo`, `train_rfdetr`, `export`.
 
 ## Interfaces
 
@@ -281,6 +281,25 @@ One schema for SQLite and PostgreSQL. Instants are `BIGINT` microseconds. IDs ar
 | Evidence package | ZIP: `original/`, `copy.mp4`, `info.txt`, `manifest.json` (SHA-256 of each file), `manifest.sig` (Ed25519) |
 | Backup | `age` file with a password; content: tar of `backup.json`, database rows, labels, models |
 | Label data | COCO JSON plus image files (S1-I67) |
+| Device records | `docs/devices.json`, in the format below (G-C8) |
+
+`docs/devices.json`:
+
+```
+{"experimental": ["hailo"],
+ "records": [{"adapter": "nvidia", "device": "<name>", "version": "1.0.0", "date": "YYYY-MM-DD",
+              "result": "pass", "map_difference": 0.7, "tester": "<name>"}]}
+```
+
+| Field | Value |
+| --- | --- |
+| `experimental` | Folder names in `crates/adapters/` |
+| `adapter` | A folder name in `crates/adapters/` |
+| `version` | The release version at the test, `<major>.<minor>.<patch>` |
+| `result` | `pass` or `fail` |
+| `map_difference` | mAP points between the device and the CPU adapter; at most 2.0 for a `pass` (R-114) |
+
+An adapter is experimental if it is in `experimental` or has no `pass` record (R-113).
 
 ### Model catalog entry (`manifest.json`)
 
@@ -388,10 +407,11 @@ All other settings are in the database and change with no restart.
 | D-50 | A second CA, the cluster CA, signs only the hub devices and the witness. etcd (clients and members), PostgreSQL, the REST address of Patroni and the replication accept only its certificates. Each certificate of `sign_device` has `serverAuth` and `clientAuth`. | The hub CA for all | A camera or detection device could open the database or take a lease (G-B2) |
 | D-51 | `utoipa` is a workspace dependency. `yw-types` derives the API schemas. | Copies of the types in `yw-api` | One definition for each type (G-B5) |
 | D-52 | Web Push uses `aws-lc-rs` for ECDH, AES-128-GCM and ES256. The snapshot is a link in the message. The key pair is made one time and kept in `settings`, the private key encrypted as in D-26. | `p256` with `aes-gcm` | It is in `Cargo.lock` already (G-B4). The message has at most 3,993 bytes. A standby alert service needs the same key pair |
-| D-53 | The service worker is a second Vite entry with the output `/sw.js`. | One entry | The type check needs another library set for a service worker (G-B8) |
+| D-53 | The service worker has its own Vite build, `web/vite.sw.config.ts`: one entry, format `iife`, output `/sw.js`. `npm run build` runs both builds. Only the built pages have `/sw.js`, so the browser test uses the build. | A second entry of the page build; registration with `type: "module"` | One file with no import registers as a classic script, also when it shares modules with the pages (G-C2). The type check needs another library set for a service worker (G-B8) |
 | D-54 | The normal checks use a fake trainer and a small ONNX file. A T3 test exports both model families with random values and a fixed seed. | A trained model as a fixture | No weights in the repository (ST-47, G-B11) |
 | D-55 | The worker connects only to the worker listener. The pairing code has the form of D-49. The worker reads the CA certificate, compares it with the code, and then sends the secret on a new connection that trusts only this CA. | A worker certificate; plain HTTP until a secure address exists | D16; the worker has no key library (G-B20) |
-| D-56 | A private build makes the images on the CI runner and discards them after the tests. The job sends no image to a registry and keeps none as an artifact. | Images in a registry | Files of a public repository can be public too (D14, S1-R306) |
+| D-56 | A private build makes the images on the CI runner and discards them after the tests. The job `stack` of `.github/workflows/t2.yml` does this. No job of `t2.yml` or `release.yml` sends an image to a registry or keeps an artifact. | Images in a registry | Files of a public repository can be public too (D14, S1-R306) |
+| D-57 | The T2 jobs are in `.github/workflows/t2.yml` with `workflow_call`. `ci.yml` and `release.yml` call it. `release.yml` keeps the release gate, the workflow check and T1. | A callable `ci.yml` | One definition of T2; `ci.yml` would bring its schedule, branch conditions and T3 artifacts into a release (G-C7) |
 
 ## Testing
 
