@@ -1,0 +1,38 @@
+[package]
+name = "yw-api"
+description = "API service: HTTP API and web pages"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+age = "0.13"
+argon2 = "0.6"
+axum = { workspace = true, features = ["multipart", "ws"] }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tar = { version = "0.4", default-features = false }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "signal", "sync", "time"] }
+tower-http = { version = "0.6", features = ["fs"] }
+tracing = "0.1"
+utoipa.workspace = true
+uuid.workspace = true
+yw-kit.workspace = true
+yw-rules.workspace = true
+yw-store.workspace = true
+yw-types.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tokio-tungstenite = "0.29"
+tower = { version = "0.5", features = ["util"] }

@@ -1,0 +1,60 @@
+# Audit of the Rust packages (G-19). `ci/audit.sh` runs it.
+
+[licenses]
+# Also the test dependencies (R-656).
+include-dev = true
+# Licences that AGPL-3.0 permits (ST-44). A new one needs a line here.
+allow = [
+  "0BSD",
+  "AGPL-3.0-only",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "Unicode-3.0",
+  "Zlib",
+]
+
+[advisories]
+# ST-45. No advisory is permitted for a Rust package.
+ignore = []
+yanked = "deny"
+
+[bans]
+multiple-versions = "allow"
+# ST-42: only the named cryptography crates. A crate with `wrappers` is
+# permitted only as a dependency of those crates.
+deny = [
+  { crate = "sha1", wrappers = ["yw-stream", "axum", "tungstenite", "sqlx-mysql"] },
+  { crate = "md-5", wrappers = ["sqlx-postgres"] },
+  { crate = "blake2", wrappers = ["argon2"] },
+  { crate = "p256", wrappers = ["age", "hpke"] },
+  "aes",
+  "aes-gcm",
+  "bcrypt",
+  "boring",
+  "boring-sys",
+  "k256",
+  "libsodium-sys",
+  "libsodium-sys-stable",
+  "mbedtls",
+  "md5",
+  "native-tls",
+  "openssl",
+  "openssl-sys",
+  "orion",
+  "ring",
+  "rsa",
+  "rust-crypto",
+  "sha-1",
+  "sha1_smol",
+  "sodiumoxide",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

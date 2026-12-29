@@ -1,0 +1,10 @@
+{
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "mutate": ["src/**/*.{ts,tsx}", "!src/**/*.test.{ts,tsx}", "!src/**/*.d.ts"],
+  "ignorePatterns": ["/dist"],
+  "tempDirName": "dist/stryker-tmp",
+  "reporters": ["clear-text", "json"],
+  "jsonReporter": { "fileName": "dist/stryker/mutation.json" },
+  "thresholds": { "high": 80, "low": 70, "break": 70 }
+}

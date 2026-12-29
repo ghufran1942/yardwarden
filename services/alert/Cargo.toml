@@ -1,0 +1,32 @@
+[package]
+name = "yw-alert"
+description = "Alert service: alert list and paths"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Web Push cryptography (decisions.md G-B4, ST-42); only src/push.rs uses it.
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys", "alloc"] }
+axum.workspace = true
+base64 = "0.23"
+lettre = { version = "0.11", default-features = false, features = ["aws-lc-rs", "builder", "rustls-platform-verifier", "smtp-transport", "tokio1", "tokio1-rustls"] }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "signal", "sync", "time"] }
+tracing = "0.1"
+yw-kit.workspace = true
+yw-rules.workspace = true
+yw-store.workspace = true
+yw-types.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

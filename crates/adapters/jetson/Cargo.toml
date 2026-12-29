@@ -1,0 +1,22 @@
+[package]
+name = "yw-adapter-jetson"
+description = "Adapter for NVIDIA Jetson"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# The workspace lint tables, except unsafe_code (ST-05).
+[lints]
+rust = { missing_docs = "warn", unsafe_code = "allow", unused_must_use = "deny" }
+clippy = { all = { level = "warn", priority = -1 }, pedantic = { level = "warn", priority = -1 }, missing_errors_doc = "allow", module_name_repetitions = "allow", must_use_candidate = "allow", expect_used = "warn", indexing_slicing = "warn", panic = "warn", todo = "warn", unimplemented = "warn", unwrap_used = "warn", let_underscore_future = "warn", let_underscore_must_use = "warn", undocumented_unsafe_blocks = "warn", cast_possible_truncation = "warn", cast_possible_wrap = "warn", cast_precision_loss = "warn", cast_sign_loss = "warn", fn_params_excessive_bools = "warn", struct_excessive_bools = "warn", needless_collect = "warn", dbg_macro = "warn", print_stderr = "warn", print_stdout = "warn" }
+
+[dependencies]
+libloading = "0.9"
+ort = { workspace = true, features = ["tensorrt"] }
+thiserror.workspace = true
+tracing = "0.1"
+yw-adapter-nvidia.workspace = true
+yw-adapter-api.workspace = true
+yw-framebus.workspace = true
+yw-types.workspace = true
