@@ -24,8 +24,14 @@ disallowed-methods = [
   { path = "sqlx::query_builder::Separated::push_unseparated", reason = "SQL uses bound parameters only (ST-17)" },
   { path = "std::string::String::leak", reason = "SQL uses bound parameters only (ST-17)" },
   { path = "std::boxed::Box::leak", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::vec::Vec::leak", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::ffi::OsString::leak", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::path::PathBuf::leak", reason = "SQL uses bound parameters only (ST-17)" },
 ]
 disallowed-types = [
   { path = "sqlx::AssertSqlSafe", reason = "SQL uses bound parameters only (ST-17)" },
   { path = "sqlx::QueryBuilder", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::sync::LazyLock", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "std::sync::OnceLock", reason = "SQL uses bound parameters only (ST-17)" },
+  { path = "tokio::sync::OnceCell", reason = "SQL uses bound parameters only (ST-17)" },
 ]
