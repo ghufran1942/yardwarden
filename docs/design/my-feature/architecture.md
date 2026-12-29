@@ -1,6 +1,6 @@
 # Architecture: my-feature
 
-`D-n` is a design decision of this file. `D0` to `D12` and `A1` to `A46` are entries of `decisions.md`.
+`D-n` is a design decision of this file. `D0` to `D16`, `A1` to `A46`, `G-A1` to `G-A11` and `G-B1` to `G-B20` are entries of `decisions.md`.
 "Start value" has the meaning that `decisions.md` gives it.
 
 ## Scope
@@ -35,6 +35,8 @@ Yardwarden version 1.0: eleven services, nine hardware adapters, web pages, a tr
 | Votes | No own voting or database copy code | S1-X19 |
 | Licence | Repository AGPL-3.0; each dependency compatible | S1-X43 |
 | Model files | Supplied only with a licence that permits free use and sharing | D7 |
+| NVIDIA libraries | The project does not distribute them. A script gets them from PyPI on the training computer | D13 |
+| Repository access | The repository is public. Version 1.0 stays the only public release | D14, S1-R306 |
 | Internet | Detection, rules and recording work with none | S1-R52 |
 | Compatibility | Two versions that follow each other work together | S1-R179 |
 | Speed | Values S1-C01 to S1-C15; time targets S1-C46 to S1-C49 | A1 |
@@ -97,7 +99,7 @@ The guardrails chain creates each crate, its dependencies and each module file b
 | `crates/agent/src/` | `restart`, `update`, `address`, `disk`, `install`, `native`, `join`, `migrate`, `standby`, `run` |
 
 Each service crate has a library and one `main.rs`. `run.rs` starts the modules of the service (D-42).
-The web package has `web/src/pages/`, `parts/`, `logic/`, `api/`, `text/`. The worker package has `client`, `main`, `coco`, `split`, `job`, `train_yolo`, `train_rfdetr`, `export`.
+The web package has `web/src/pages/`, `parts/`, `logic/`, `api/`, `text/`, and `web/src/sw/` with its own `tsconfig.json` for the service worker (D-53). The browser tests are in `web/e2e/`. The worker package has `client`, `main`, `coco`, `split`, `job`, `train_yolo`, `train_rfdetr`, `export`.
 
 ## Interfaces
 
@@ -191,7 +193,7 @@ Base `/api/v1`. JSON. Session cookie `yw_session` or `Authorization: Bearer`. Li
 | `/setup/{discover,test-camera,suggest-zones,finish}` | POST | owner; before the first owner exists: public with the setup code |
 | `/cameras`, `/cameras/{id}`, `/cameras/{id}/{rate,load,reference}` | GET, POST, PATCH, DELETE | read: viewer, guest (selected cameras); write: owner |
 | `/cameras/{id}/zones` | GET, PUT | read: viewer, guest; write: owner |
-| `/cameras/{id}/live` | GET (WebRTC, MSE exchange) | viewer, guest |
+| `/cameras/{id}/live` | POST (WebRTC exchange), GET (fragmented MP4 stream) | viewer, guest |
 | `/cameras/{id}/talk` | POST, DELETE | viewer |
 | `/cameras/{id}/move` | POST | owner |
 | `/live` | GET (WebSocket: motion, tracks, events, status) | viewer, guest |
@@ -202,11 +204,12 @@ Base `/api/v1`. JSON. Session cookie `yw_session` or `Authorization: Bearer`. Li
 | `/playback/{timeline,video,preview,clip}` | GET, POST | viewer; guest if permitted; clip download: owner |
 | `/models`, `/models/{id}/{select,compare,approve,rollback}` | GET, POST | read: viewer; write: owner |
 | `/labels`, `/jobs`, `/workers` | GET, POST, PATCH, DELETE | owner |
-| `/worker/{pair,next,data,progress,result}` | POST, GET | worker token |
+| `/worker/{pair,next,data,progress,result}` | POST, GET | worker token; `pair`: pairing code. Worker listener only (D-55) |
 | `/people`, `/routines`, `/community` | GET, POST, DELETE | owner |
 | `/search` | GET | viewer |
 | `/rule-tests` | POST, GET | owner |
-| `/cluster`, `/cluster/{switch,test-switch,join}`, `/health` | GET, PUT, POST | owner; `/health` read: viewer |
+| `/cluster`, `/cluster/{switch,test-switch}`, `/health` | GET, PUT, POST | owner; `/health` read: viewer |
+| `/devices`, `/devices/codes` | GET, POST, DELETE | owner |
 | `/users`, `/guests`, `/activity`, `/backup`, `/evidence` | GET, POST, DELETE | owner |
 | `/evidence/key` | GET | public |
 | `/internal/v1/{segments,motion-levels,settings,devices,saves,people,vectors}` | GET, POST | device token |
@@ -219,7 +222,7 @@ Routes of other services, called with a device token over `kit::http`. No servic
 
 | Service | Routes |
 | --- | --- |
-| Stream | `POST /v1/exchange/{camera}`, `POST /v1/discover`, `POST /v1/test`, `POST /v1/talk/{camera}`, `POST /v1/move/{camera}` |
+| Stream | `POST /v1/exchange/{camera}`, `GET /v1/live/{camera}`, `POST /v1/discover`, `POST /v1/test`, `POST /v1/talk/{camera}`, `POST /v1/move/{camera}` |
 | Recorder | `GET /stills/v1/{camera}`, `POST /v1/clips/{event}`, `GET /v1/files/{name}`, `DELETE /v1/days/{day}` |
 | Motion | `GET /stills/v1/{camera}` |
 | Detection | `POST /infer/v1/regions`, `POST /v1/check-model` |
@@ -233,13 +236,23 @@ Listeners of each service (D-46). A route with a device token answers 404 on the
 
 | Listener | Setting | Routes | Protection | Published |
 | --- | --- | --- | --- | --- |
-| Public | port 8080 | Pages, `/api/v1`, `/health/output` | Session or worker token | API service only, on `YW_BIND` |
+| Public | port 8080 | Pages, `/api/v1` without `/worker`, `/health/output` | Session | API service only, on `YW_BIND` |
 | Internal | `YW_INTERNAL_BIND`, port 8081 | Routes with a device token | Device token | no |
 | Device | `YW_DEVICE_BIND`, port 8443 | Routes with a device token | TLS with both certificates, device token | in `deploy/devices.yml`, on `YW_BIND` |
+| Join | `YW_JOIN_BIND`, port 8444 | `POST /join/v1/device` | TLS with the hub certificate; the one-time secret of a join code. Open only while a code is valid (D-49) | in `deploy/devices.yml`, on `YW_BIND`; API service only |
+| Worker | `YW_WORKER_BIND`, port 8445 | `GET /worker/v1/ca`, `/api/v1/worker` | TLS with the hub certificate; worker token or pairing code (D-55) | in `deploy/devices.yml`, on `YW_BIND`; API service only |
 | Broker, internal | port 1883 | MQTT | none | no; on a Mac on the loopback address |
 | Broker, device | port 8883 | MQTT | TLS with both certificates | in `deploy/devices.yml`, on `YW_BIND` |
 
-Kit functions of `crypto` that other crates call: `random_bytes` (the only source of random numbers, ST-41), `create_ca`, `create_device_key`, `sign_device` (D-36).
+Kit functions of `crypto` that other crates call: `random_bytes` (the only source of random numbers, ST-41), `create_ca`, `create_device_key`, `sign_device` (D-36). `tls` has `JoinCode` (D-49). `log::capture` gives the log text of a test (ST-30).
+
+Join code and pairing code: 42 characters of base32 (RFC 4648, no padding). The 26 bytes are the one-time secret (10 bytes) and the first 16 bytes of the SHA-256 of the hub CA certificate in DER form.
+
+| Role in a join code | Content of the join answer |
+| --- | --- |
+| `device` | Hub CA certificate, device certificate, device token |
+| `hub` | The same; the cluster CA certificate and a cluster certificate; the keys that hub devices share (`ca.key`, `cluster/ca.key`, the key file of D-26); `YW_DB_URL` with the database password; `YW_ETCD_URLS` |
+| `witness` | Cluster CA certificate and a cluster certificate |
 
 Status codes: 200, 201, 202, 204, 400 (shape), 401, 403, 404, 409 (state), 413, 422 (value), 429, 500, 503.
 
@@ -299,8 +312,11 @@ A person changes `user_file` to `platform` only with a licence file in `docs/lic
 | `YW_BUS_URL` | `mqtt://broker:1883` | Broker. A device that is not the broker device uses `mqtts://<hub address>:8883` |
 | `YW_INTERNAL_BIND` | `127.0.0.1:8081` in the native install, `0.0.0.0:8081` in Compose | Internal listener |
 | `YW_DEVICE_BIND` | empty | Device listener. Empty: there is none |
-| `YW_TLS_DIR` | `/data/tls` | `ca.pem`, `device.pem`, `device.key`; on hub devices also `ca.key` |
-| `YW_DB_URL` | `sqlite:///data/yardwarden.db` | Database (A4) |
+| `YW_JOIN_BIND` | empty | Join listener. Empty: there is none |
+| `YW_WORKER_BIND` | empty | Worker listener. Empty: there is none |
+| `YW_ETCD_URLS` | empty | etcd members, `https://<address>:2379`, with commas between them. Empty: cluster mode off |
+| `YW_TLS_DIR` | `/data/tls` | `ca.pem`, `device.pem`, `device.key`; on hub devices also `ca.key`. `cluster/` has the same files of the cluster CA, on hub devices and the witness only (D-50) |
+| `YW_DB_URL` | `sqlite:///data/yardwarden.db` | Database (A4). With PostgreSQL the address has `sslmode=verify-full` and the files of `YW_TLS_DIR/cluster/` |
 | `YW_HUB_URL` | `http://api:8081` | Routes of the hub. A device that is not the hub uses `https://<hub address>:8443` |
 | `YW_DEVICE_ID` | created at the first start, kept in `YW_DATA` | Device |
 | `YW_LOG` | `info` | Log level |
@@ -341,7 +357,7 @@ All other settings are in the database and change with no restart.
 | D-19 | The holder of the hub lease adds the shared address to its network card. | External load balancer | S1-R141 |
 | D-20 | Each catalog entry names its output layout. The family code reads only the layouts `yolo26_e2e` (N, 300, 6), `yolo26_dense` (N, n_c + 4, a), `rfdetr`, `yolox` and `pose_e2e`. A test image confirms the order of values at import. | Detect the layout from the shape | S13-I09 does not give the order (CF-195, CF-196) |
 | D-21 | The web pages use React and Vite. The API types are generated from the OpenAPI file. | Hand-written client | ST-33 |
-| D-22 | Live video uses go2rtc WebRTC, with MSE when WebRTC fails, through the API address. | go2rtc port open to the browser | Sign-in applies to each stream (S1-R284) |
+| D-22 | Live video uses go2rtc WebRTC through a POST. When WebRTC fails, the page reads the go2rtc route `/api/stream.mp4` with Media Source Extensions. Both go through the API address and `kit::http`. | go2rtc port open to the browser; the go2rtc WebSocket | Sign-in applies to each stream (S1-R284); no WebSocket client is necessary (G-B13) |
 | D-23 | Playback sends fragmented MP4 to Media Source Extensions. A browser with no H.265 gets H.264 from the decode adapter. | HLS | S1-C08, S1-R237 |
 | D-24 | Alerts use Web Push first and email second. Local devices use MQTT or a local HTTP call. | A cloud push service of the project | S1-X02, S1-R169, S1-R171 |
 | D-25 | Until the user sets a secure address, email is the first path. | Refuse alerts | D6, S1-X31 |
@@ -355,7 +371,7 @@ All other settings are in the database and change with no restart.
 | D-33 | Home Assistant uses MQTT discovery messages. | A plug-in in Python | S1-I05; no fourth code base |
 | D-34 | Rule tests read saved tracks. Tracks are saved at the detection rate in chunks of 60 s. | Save events only | S1-R263, S1-C15 |
 | D-35 | The device agent runs as a host program with systemd or launchd. It has the only rights to restart, update, set the address and read disk health. | Rights for a container | Least privilege; S1-X23 needs a native part on a Mac |
-| D-36 | TLS protects traffic between devices. Both sides show a certificate. The hub CA signs one for each device when it joins; the device makes its key and sends only the public key. The traffic inside one Compose network, and on the loopback address, has none. | TLS inside one device | ASVS V12; no gain inside one device |
+| D-36 | TLS protects traffic between devices. Both sides show a certificate. The hub CA signs one for each device when it joins; the device makes its key and sends only the public key. On the join and worker listeners only the hub shows a certificate. The traffic inside one Compose network, and on the loopback address, has none. | TLS inside one device | ASVS V12; no gain inside one device |
 | D-37 | The release version is one number for all parts, with the previous minor version supported on the bus and `/internal/v1`. | Version for each service | S1-R295, S1-R179 |
 | D-38 | On a Mac the motion service runs in the container and decodes with FFmpeg. The Apple decode adapter runs only when the user starts the motion service natively. | Motion always native | A3, S1-X23 |
 | D-39 | The community list is a checked JSON file in the repository and in each release. | A server | S1-X02 |
@@ -368,6 +384,14 @@ All other settings are in the database and change with no restart.
 | D-46 | Each service has a public, an internal and a device listener. | One listener for all routes | The public port is on the home network, so a route with a device token must not answer there (R-591) |
 | D-47 | `Bus::subscribe` returns after the SUBACK and subscribes again after each new connection. | Return at once | The client sends a queued PUBLISH before an earlier SUBSCRIBE (G-A1) |
 | D-48 | The ONVIF sign-in is one function, `username_token`, in `services/stream/src/discover.rs`. It sends the SHA-1 digest of WS-UsernameToken and never the password. `Created` is the time of the camera, from `GetSystemDateAndTime`. | `PasswordText` | The protocol permits the digest or the plain password (G-A11); a camera refuses a time that differs too much from its own |
+| D-49 | The join code names the hub CA. The agent accepts only a server whose chain has that CA. The hub sends the CA in its chain, stores only a hash of the secret, and opens the join listener only while a code is valid (10 minutes). | A first call with no check of the server | An attacker on the home network can intercept the first call (G-B1) |
+| D-50 | A second CA, the cluster CA, signs only the hub devices and the witness. etcd (clients and members), PostgreSQL, the REST address of Patroni and the replication accept only its certificates. Each certificate of `sign_device` has `serverAuth` and `clientAuth`. | The hub CA for all | A camera or detection device could open the database or take a lease (G-B2) |
+| D-51 | `utoipa` is a workspace dependency. `yw-types` derives the API schemas. | Copies of the types in `yw-api` | One definition for each type (G-B5) |
+| D-52 | Web Push uses `aws-lc-rs` for ECDH, AES-128-GCM and ES256. The snapshot is a link in the message. The key pair is made one time and kept in `settings`, the private key encrypted as in D-26. | `p256` with `aes-gcm` | It is in `Cargo.lock` already (G-B4). The message has at most 3,993 bytes. A standby alert service needs the same key pair |
+| D-53 | The service worker is a second Vite entry with the output `/sw.js`. | One entry | The type check needs another library set for a service worker (G-B8) |
+| D-54 | The normal checks use a fake trainer and a small ONNX file. A T3 test exports both model families with random values and a fixed seed. | A trained model as a fixture | No weights in the repository (ST-47, G-B11) |
+| D-55 | The worker connects only to the worker listener. The pairing code has the form of D-49. The worker reads the CA certificate, compares it with the code, and then sends the secret on a new connection that trusts only this CA. | A worker certificate; plain HTTP until a secure address exists | D16; the worker has no key library (G-B20) |
+| D-56 | A private build makes the images on the CI runner and discards them after the tests. The job sends no image to a registry and keeps none as an artifact. | Images in a registry | Files of a public repository can be public too (D14, S1-R306) |
 
 ## Testing
 
@@ -379,9 +403,9 @@ All other settings are in the database and change with no restart.
 | S | Integration | SQLite in a temporary folder at T0 and T1; PostgreSQL at T2 |
 | V, P, M, D, E, N, O, L, B, Q | Service tests in process | Library calls with the local bus, set clock, fixture clips below 256 KiB, fixture ONNX models |
 | H | Route tests | In-process router, SQLite, role table |
-| W | Component and logic tests | Vitest, Testing Library, axe; Playwright at T2 |
-| T | Unit tests | pytest with a fake trainer; a real short training run at T3 |
-| U | Script and unit tests | Compose file check, agent with a fake runtime; cluster tests at T3 |
+| W | Component and logic tests | Vitest, Testing Library, axe; Playwright with a fake API at T2 |
+| T | Unit tests | pytest with a fake trainer. A TLS test makes its CA with the `openssl` command; no key is in the repository. Export of real model shapes and a real short training run at T3 |
+| U | Script and unit tests | Compose file check, agent with a fake runtime; etcd and PostgreSQL with TLS at T2; cluster tests at T3 |
 | X | Pipeline test | Fixture clip -> motion -> detection -> engine -> database -> API at T1 |
 
 The full check (T1) runs: format, lint, type check, archtest, all unit and in-process tests of the three languages, the pipeline test, and builds of the workspace and the pages. T1 uses no network except the loopback address. Tests find the programs of `ci/tools.lock` in `$YW_TOOLS/bin` and `$YW_TOOLS/lib`; an absent program is a failure (ST-59). Containers, PostgreSQL, a real broker with go2rtc, and the browser test run at T2. Speed, scale, cluster and long tests run at T3 or by hand on the device list.
