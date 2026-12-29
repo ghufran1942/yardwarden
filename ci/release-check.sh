@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The release gate (G-32). .github/workflows/release.yml runs it.
-# Usage: bash ci/release-check.sh              the gate of a release (R-655)
+# Usage: bash ci/release-check.sh              the gate of a release
+#        (name check R-655, device records R-636)
 #        bash ci/release-check.sh --workflow   no image leaves a build (R-654, D-56)
 #        bash ci/release-check.sh --self-test  test both, then check the workflow
 set -euo pipefail
@@ -8,6 +9,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 images=deploy/images.sh
 record=docs/release/name-check.md
+devices=docs/devices.json
+adapters=crates/adapters
 workflow=.github/workflows/release.yml
 
 # Commands, actions and permissions that can send an image or a file out. Each
@@ -69,6 +72,89 @@ check_name() {
   if grep -qiE '^Signed-by: *(todo|tbd|none|n/a|-+) *$' <<<"$text"; then
     fail "$file is not signed"
   fi
+}
+
+# check_devices <records file> <Cargo.toml> <adapters folder>: the records have
+# the format of G-C8, and each adapter that is not in the list "experimental"
+# has a passed test of this major and minor version (R-636).
+check_devices() {
+  python3 -I -c '
+import datetime, json, math, os, re, sys, tomllib
+
+records_file, cargo_file, folder = sys.argv[1:]
+
+def fail(text):
+    sys.exit(f"FAIL: {records_file}: {text}")
+
+def release(version):
+    found = isinstance(version, str) and re.fullmatch(r"([0-9]+)\.([0-9]+)\.[0-9]+", version)
+    return (int(found[1]), int(found[2])) if found else None
+
+def text(value):
+    return isinstance(value, str) and value.strip() != ""
+
+try:
+    with open(cargo_file, "rb") as f:
+        version = tomllib.load(f)["workspace"]["package"]["version"]
+    names = {e.name for e in os.scandir(folder) if e.is_dir()}
+except (OSError, ValueError, KeyError) as e:
+    sys.exit(f"FAIL: cannot read the version or the adapters: {e!r}")
+current = release(version)
+if current is None or not names:
+    sys.exit(f"FAIL: no version in {cargo_file} or no adapter in {folder}")
+
+try:
+    with open(records_file, "rb") as f:
+        data = json.load(f)
+except (OSError, ValueError) as e:
+    fail(f"cannot read it: {e}; see docs/release/README.md")
+if not (isinstance(data, dict) and set(data) == {"experimental", "records"}
+        and all(isinstance(v, list) for v in data.values())):
+    fail("needs the two lists \"experimental\" and \"records\", and no other key")
+
+for name in data["experimental"]:
+    if not (isinstance(name, str) and name in names):
+        fail(f"\"experimental\" has {name!r}, which is not a folder of {folder}")
+
+keys = {"adapter", "device", "version", "date", "result", "map_difference", "tester"}
+passed = set()
+for number, r in enumerate(data["records"], 1):
+    def bad(what):
+        fail(f"record {number}: {what}")
+    if not (isinstance(r, dict) and set(r) == keys):
+        bad("needs these keys and no other: " + ", ".join(sorted(keys)))
+    if not (isinstance(r["adapter"], str) and r["adapter"] in names):
+        bad(f"adapter is not a folder of {folder}")
+    if not (text(r["device"]) and text(r["tester"])):
+        bad("device and tester must be names")
+    if release(r["version"]) is None:
+        bad("version must be <major>.<minor>.<patch>")
+    try:
+        day = datetime.date.fromisoformat(r["date"]).isoformat()
+    except (TypeError, ValueError):
+        day = None
+    if day != r["date"]:
+        bad("date must be a day, as YYYY-MM-DD")
+    if r["result"] not in ("pass", "fail"):
+        bad("result must be pass or fail")
+    difference = r["map_difference"]
+    if not (type(difference) in (int, float) and math.isfinite(difference) and difference >= 0):
+        bad("map_difference must be a number, 0 or more")
+    if r["result"] == "pass":
+        if difference > 2.0:
+            bad("a pass has a map_difference of 2.0 at most (R-114)")
+        if release(r["version"]) == current:
+            passed.add(r["adapter"])
+
+missing = sorted(names - passed - set(data["experimental"]))
+if missing:
+    fail(f"no passed test of version {current[0]}.{current[1]} for: " + ", ".join(missing))
+' "$@"
+}
+
+# gate <name record> <records file> <Cargo.toml> <adapters folder>
+gate() {
+  check_name "$1" && check_devices "$2" "$3" "$4"
 }
 
 # code <file>: the lines that are not comments, with their numbers. A line that
@@ -339,15 +425,121 @@ signed() {
   printf 'Name: Yardwarden\nResult: %s\nSigned-by: %s\nDate: %s\n' "$2" "$3" "$4" >"$1"
 }
 
+# tested <version> <result> <difference>: one record of the adapter "one".
+tested() {
+  printf '{"adapter": "one", "device": "A board", "version": "%s", "date": "2030-01-31",' "$1"
+  printf ' "result": "%s", "map_difference": %s, "tester": "A Person"}' "$2" "$3"
+}
+
+# device_case <pass|fail> <label> <records file text>: for version 1.0.0 and the
+# adapters "one" and "two".
+device_case() {
+  printf '%s\n' "$3" >"$tmp/devices.json"
+  expect "$1" "$2" check_devices "$tmp/devices.json" "$tmp/Cargo.toml" "$tmp/adapters"
+}
+
+# listed <record>...: "two" is experimental; "one" has these records.
+listed() {
+  local IFS=,
+  printf '{"experimental": ["two"], "records": [%s]}' "$*"
+}
+
+self_test_devices() {
+  local good two wrong d="$tmp/devices.json" change
+  mkdir -p "$tmp/adapters/one" "$tmp/adapters/two"
+  : >"$tmp/adapters/notes" # a file is not an adapter
+  printf '[workspace.package]\nversion = "1.0.0"\n' >"$tmp/Cargo.toml"
+  good=$(tested 1.0.0 pass 0.7)
+
+  rm -f "$d"
+  expect fail "no device records" check_devices "$d" "$tmp/Cargo.toml" "$tmp/adapters"
+  signed "$tmp/record" clear "A Person" 2030-01-31
+  expect fail "gate without device records" \
+    gate "$tmp/record" "$d" "$tmp/Cargo.toml" "$tmp/adapters"
+  device_case fail "records do not parse" '{"experimental": ['
+  device_case fail "no list of records" '{"experimental": ["one", "two"]}'
+  device_case pass "all experimental" '{"experimental": ["one", "two"], "records": []}'
+  expect pass "gate with all records" \
+    gate "$tmp/record" "$d" "$tmp/Cargo.toml" "$tmp/adapters"
+  signed "$tmp/record" clear TODO 2030-01-31
+  expect fail "gate without a signed name record" \
+    gate "$tmp/record" "$d" "$tmp/Cargo.toml" "$tmp/adapters"
+  device_case fail "unknown experimental adapter" \
+    '{"experimental": ["one", "two", "six"], "records": []}'
+  device_case pass "passed test" "$(listed "$good")"
+  device_case pass "passed test of 1.0.3" "$(listed "$(tested 1.0.3 pass 0.7)")"
+  device_case pass "difference of 0" "$(listed "$(tested 1.0.0 pass 0)")"
+  device_case pass "difference of 2.0" "$(listed "$(tested 1.0.0 pass 2.0)")"
+  device_case fail "difference of 2.1" "$(listed "$(tested 1.0.0 pass 2.1)")"
+  device_case fail "no record" "$(listed)"
+  device_case fail "only a failed test" "$(listed "$(tested 1.0.0 fail 3)")"
+  device_case fail "only a test of 0.9.0" "$(listed "$(tested 0.9.0 pass 0.7)")"
+  device_case pass "failed, then passed" "$(listed "$(tested 1.0.0 fail 3)" "$good")"
+  device_case pass "passed, then failed" "$(listed "$good" "$(tested 1.0.0 fail 3)")"
+  device_case fail "another key in the file" \
+    '{"experimental": ["one", "two"], "records": [], "note": []}'
+  device_case fail "a file as experimental adapter" \
+    '{"experimental": ["one", "two", "notes"], "records": []}'
+  device_case fail "records not a list" '{"experimental": ["one", "two"], "records": {}}'
+  device_case fail "experimental not a list" \
+    '{"experimental": {"one": 1, "two": 2}, "records": []}'
+  device_case fail "only a test of 1.1.0" "$(listed "$(tested 1.1.0 pass 0.7)")"
+  device_case fail "only a test of 2.0.0" "$(listed "$(tested 2.0.0 pass 0.7)")"
+  device_case fail "endless difference" "$(listed "$good" "$(tested 1.0.0 fail Infinity)")"
+  device_case pass "0.9.0, then 1.0.0" "$(listed "$(tested 0.9.0 pass 0.7)" "$good")"
+  device_case pass "1.0.0, then 0.9.0" "$(listed "$good" "$(tested 0.9.0 pass 0.7)")"
+  wrong=${good/pass/ok}
+  device_case fail "a good record, then a wrong one" "$(listed "$good" "$wrong")"
+  device_case fail "a wrong record, then a good one" "$(listed "$wrong" "$good")"
+  device_case fail "an empty record" "$(listed '{}')"
+  device_case fail "a record that is a number" "$(listed 1)"
+  two=${good/one/two}
+  device_case pass "experimental with a passed test" "{\"experimental\": [\"one\", \"two\"], \"records\": [$good]}"
+  device_case pass "a record of each adapter" "{\"experimental\": [], \"records\": [$good, $two]}"
+  device_case fail "no record of the first adapter" "{\"experimental\": [], \"records\": [$two]}"
+  device_case fail "no record of the second adapter" "{\"experimental\": [], \"records\": [$good]}"
+  for change in '{}' '{"records": []}' '{"experimental": ["one", "two"], "other": []}' \
+    '{"experimental": [], "records": []}' '{"experimental": ["six"], "records": []}' \
+    '{"experimental": ["six", "one", "two"], "records": []}' '{"experimental": [1], "records": []}'; do
+    device_case fail "records '$change'" "$change"
+  done
+  # Each change makes one field of a good record wrong.
+  for change in 's/"one"/"six"/' 's/"pass"/"ok"/' 's/1\.0\.0/1.0/' 's/01-31/02-30/' \
+    's/A board//' 's/A board/ /' 's/A Person//' 's/2030-01-31/20300131/' 's/0\.7/"0.7"/' \
+    's/0\.7/-3/' 's/0\.7/true/' 's/, "tester": "A Person"//' 's/}$/, "note": 1}/' \
+    's/0\.7/-0.5/' 's/1\.0\.0/1.0./' 's/1\.0\.0/1.0.x/' 's/1\.0\.0/+1.0.0/' 's/1\.0\.0/1.+0.0/' \
+    's/"one"/1/' 's/"A board"/1/' 's/"A Person"/1/' 's/1\.0\.0/1.0.0x/' 's/2030-01-31//' 's/"2030-01-31"/0/'; do
+    device_case fail "record with $change" \
+      "{\"experimental\": [\"one\", \"two\"], \"records\": [$(sed "$change" <<<"$good")]}"
+  done
+  printf 'raise SystemExit(1)\n' >"$tmp/json.py"
+  PYTHONPATH=$tmp device_case pass "no module from PYTHONPATH" '{"experimental": ["one", "two"], "records": []}'
+  expect fail "no Cargo.toml" check_devices "$d" "$tmp/none.toml" "$tmp/adapters"
+  # Each number of a version can have more than one digit.
+  printf '[workspace.package]\nversion = "10.10.10"\n' >"$tmp/Cargo.toml"
+  device_case pass "version 10.10.10" "$(listed "$(tested 10.10.10 pass 0.7)")"
+  # The version and the adapters of the workspace must be there.
+  printf '[workspace.package]\nversion = "1.0"\n' >"$tmp/Cargo.toml"
+  device_case fail "version 1.0 of the workspace" '{"experimental": ["one", "two"], "records": []}'
+  rmdir "$tmp/adapters/one" "$tmp/adapters/two"
+  printf '[workspace.package]\nversion = "1.0.0"\n' >"$tmp/Cargo.toml"
+  device_case fail "no adapter folder" '{"experimental": [], "records": []}'
+}
+
 # The script itself, on a copy of the repository with sample files. The other
 # cases call the functions and do not see a broken mode or a missing "set -e".
 self_test_script() {
   local repo="$tmp/repo" s="$tmp/repo/ci/release-check.sh" file
   mkdir -p "$repo/ci" "$repo/.github/workflows" "$repo/deploy" "$repo/docs/release"
   cp ci/release-check.sh "$s"
+  mkdir -p "$repo/crates/adapters/one"
+  printf '[workspace.package]\nversion = "1.0.0"\n' >"$repo/Cargo.toml"
+  printf '{"experimental": ["one"], "records": []}\n' >"$repo/docs/devices.json"
   expect fail "the gate with no name record" bash "$s"
   signed "$repo/docs/release/name-check.md" clear "A Person" 2030-01-31
   expect pass "the gate with all it needs" bash "$s"
+  rm "$repo/docs/devices.json"
+  expect fail "the gate with no device records" bash "$s"
   cp "$tmp/plain.yml" "$repo/.github/workflows/release.yml"
   printf 'true\n' >"$repo/deploy/images.sh"
   expect pass "--workflow" bash "$s" --workflow
@@ -410,6 +602,7 @@ self_test() {
   self_test_workflow
   self_test_push
 
+  self_test_devices
   self_test_script
 
   expect pass "the workflow of the repository" workflow_and_images
@@ -421,7 +614,7 @@ self_test() {
 
 case "${1:-}" in
 "")
-  check_name "$record"
+  gate "$record" "$devices" Cargo.toml "$adapters"
   echo "release-check: PASS"
   ;;
 --workflow)
