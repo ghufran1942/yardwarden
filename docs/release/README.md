@@ -4,7 +4,7 @@ The workflow `.github/workflows/release.yml` starts from a tag.
 
 | Tag | Result |
 | --- | --- |
-| `build-<n>` | Private build of build step `<n>`: checks, audit, secret scan, images, stack tests |
+| `build-<n>` | Private build of build step `<n>`: checks, audit, secret scan, coverage, mutation testing, PostgreSQL store tests, images, stack tests, browser test |
 | `v*` | The name check and the check of the device records, then the same steps |
 
 The repository is public. The workflow sends no image to a registry, keeps none as an
@@ -51,8 +51,3 @@ records the result. An agent must not write a record.
 
 The file has no other keys. `bash ci/release-check.sh` checks the name record and then the
 device records.
-
-## Not in the workflow yet
-
-Coverage, mutation testing, the PostgreSQL store tests and the browser test are not part
-of a build. Run them from `ci.yml` before you set the tag.
