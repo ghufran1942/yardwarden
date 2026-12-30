@@ -959,3 +959,92 @@ Changes found when the documents were written:
 | `requirements.md` | Rows above, Defaults (error codes), Edge cases R-001, R-002, R-004 |
 | `guardrails.md` | G-13, G-14, G-18, G-19, G-23, G-24, G-32 |
 | `plan.md` | Rows above, notes on C08 to C14, V11 to H50 and sizes, "Build steps of S1", waves |
+
+## Revision 6: gaps found in the zone steps and at the end of guardrails (2026-12-29)
+
+The architect made these choices. No user decision was necessary. The rows of `guardrails`, C08, C09, C10, C18 and C11 do not change. "Tested" means a scratch copy, now deleted.
+
+| ID | Closes | Decision | Reason | Documents and steps |
+| --- | --- | --- | --- | --- |
+| G-F1 | C12 `inward` | `"inward": "left"` or `"right"`: the side of a person who goes along the line in the image from the first point to the last. For a line drawn from left to right, `right` is below the line. Another text gives `unknown_value`; absent or `null` gives `invalid_zone`. | R-030 checks one line segment at a time, and a side holds for each segment. A point on the yard side fails for a bent line: for (0, 0.5), (0.5, 0.5), (0.5, 1), the point (0.9, 0.9) is right of the first segment and left of the second. To turn the arrow (A26) is to change one word. | R-007; `architecture.md` `Zone`; C12, R08, W09, W10 |
+| G-F2 | Found with G-F1 | R08: a step that crosses more than one segment counts by its last crossing. W09: the arrow is at the middle of the line, perpendicular in pixels. The first side of a new line is the side of the yard zone; with no yard it is `right`. The page always sends `inward`. When the kind changes, the page removes the fields of the old kind. | A fence can bend and cross itself (G-F3). A26 says that the inward side has the yard. | R-030, R-519; R08, W09, W10. Files do not change |
+| G-F3 | C11, four rows | A fence that crosses itself is accepted. A polygon that touches or overlaps itself is refused. The limit of 64 counts after the merge, and the first of two equal neighbours stays. New: a triangle with its three points on one line gives `invalid_zone`. | The first three are the behaviour of c7dc688. A triangle with no area is a line, and feet on an edge count as inside (R-027). Polygons of 4 or more points on one line are refused already. | R-006, Edge cases; new step C22 |
+| G-F4 | C12 name | The type refuses a bad name. New type `Name` in `names.rs`: spaces at both ends are removed, then 1 to 64 characters (not bytes) and no control character, else `invalid_name` (422), also for an empty name. JSON prints the name without these spaces. The store and the API check that it is unique. | Camera, zone and person names have the same rule. A line break in a name must not reach a mail header or a log. | New R-016; Defaults "Names"; new step C21; C04, S18 and H32 use `Name` |
+| G-F5 | C12 `facing_deg`, fields of other kinds, `points` | `facing_deg`: from 0 to less than 360 as a 32-bit float, else `out_of_range`; 360 and negative values are refused. `inward`, `facing_deg` or `door_id` on a kind that does not use it gives `invalid_zone` with the field; `null` counts as absent. `points` absent or `null` gives `missing_field`; an empty list gives `invalid_zone`. | One direction has one value, and no value is changed silently. `points` is necessary for each kind, as `id` and `name` are. | R-006, R-007, Edge cases; C12 |
+| G-F6 | Z01 build folder | `BUILD_ENV` loses the line `CARGO_TARGET_DIR`, so each checkout builds in its own `target/`. `ci/check.sh files` fails when `CARGO_TARGET_DIR` is set to a folder outside the checkout. sccache stays. | Cargo compares file times and does not see that the files are of another checkout. `target/` goes with the worktree; a folder in the cache would stay. | Integrator commit 1; new ST-66; G-36; Z50 |
+| G-F7 | Z15 actions | Integrator commit 2 on `dev`: the versions of G-E17. | `ci/release-check.sh` accepts each `@v<number>` and does not change. | G-17; no step |
+| G-F8 | Z16 audit | `ci/audit.sh` runs each command that uses the network up to 3 times, with waits of 5 and 15 s. The wheel part repeats the single request, because the lock file has 1,173 wheels. The last result counts. | A finding fails three times, so a new try cannot hide it. | G-19; new step Z53 |
+| G-F9 | Z17 cache | Text of G-17: "Each CI job that runs `ci/tools.sh` has a cache keyed on the hash of `ci/tools.lock`: `t1`, `steps` and `t3` in `ci.yml`, `code` and `stack` in `t2.yml`, and the job of `release.yml`." | All six jobs have it already. | G-17; no step |
+| G-F10 | C18 array form | The array form is not part of the interface. The API document names objects only, and JSON prints objects only. The code does not refuse an array, and no test covers it. | serde accepts it for each struct. To refuse it, each type needs extra code, or `yw-types` needs a general deserializer. The committed code stays correct. | R-001 and the limits below "Codes of JSON errors"; no step |
+| G-F11 | Found with G-F5 | The API refuses a set of zones with `invalid_zone` when a `door_id` is not the ID of a `door` zone in the same set. | The type sees one zone only. | R-326; H09. Files do not change |
+
+Limit of G-F10: a box sent as `[x, y, width, height]` is read as left, top, right, bottom. It is refused only when these values are not a valid box.
+
+### Tests and measurements
+
+| Subject | Result |
+| --- | --- |
+| G-F1, G-F3 to G-F5 | A prototype passes the 13 waiting tests of C12 and all tests of `yw-types`. Checked: both sides; 1, 64 and 65 fence points; the merge; each refusal in the table |
+| G-F6, checks of all crates (Clippy, tests, doc tests), 3 runs each, medians | First run in a new checkout 21.6 s. After a change in one file 9.3 s. With all sources newer, as after another checkout, 10.7 s. `T0_BUDGET` is 120 s |
+| G-F6, disk | 1.5 GB for each checkout. The three slot folders have 13.4 GB now |
+| G-F6, worktree | `git worktree remove` works with an ignored `target/` |
+| G-F8, fake programs | Two failures and then a pass: PASS. Three failures: FAIL |
+
+Not tested: G-F2, G-F7, G-F11, the new try for one wheel, and shellcheck on the changed `ci/audit.sh`.
+
+### Integrator commits on `dev`, directly after `guardrails` lands and before `skeleton` continues
+
+1. **Build folder.**
+   - Files: `.devteam/config`; `ci/check.sh`; `tools/archtest/src/lib.rs`, only the comment that says that worktrees share a build folder.
+   - Proof: two checkouts, the older with C08 and the newer with C11. Run `cargo test -p yw-types --lib` through `check.sh --run` in the newer and then in the older. Before the change the older gives 12 tests, after it 2.
+   - Violation demo: `CARGO_TARGET_DIR` set to another folder, then `bash ci/check.sh files` fails.
+   - The message has the times before and after (ST-28). Z01 measured 8.1 s with a filled shared folder and 23.1 s with an empty one.
+   - `skeleton` gets the commit by its rebase onto `dev`. Then delete the old folders `.devteam/cache/target-*` when no check runs.
+   - Lasting test: Z50 gets the case of a folder outside the checkout, and fails when the check is deleted from `ci/check.sh`.
+2. **Actions.**
+   - `checkout` v7, `setup-node` v7, `cache` v6, `upload-artifact` v7.
+   - Add `--retry 3` to the `curl` downloads in the workflows, which have the fault of G-F8.
+   - Proof: `bash ci/check.sh files`, then CI on `dev`, and one manual run for `t3`, the only job with `upload-artifact`.
+
+### Plan rows
+
+| ID | Chain | Step | Reqs | Files | Uses | Refs | Proof |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| C22 | skeleton, after C11 | Refuse a triangle with no area | R-006 | `crates/types/src/zone.rs`, `crates/types/tests/zone_points.rs` | - | `docs/reference/digest/cards/intrusion-rules.md` | `cargo test -p yw-types --test zone_points --locked` |
+| C21 | skeleton, before C12 | Add the name type of cameras, zones | R-016 | `crates/types/src/names.rs`, `crates/types/src/lib.rs`, `crates/types/tests/name.rs` | - | `docs/reference/digest/cards/product-requirements.md` | `cargo test -p yw-types --test name --locked` |
+| Z53 | check-scripts, after Z51 | Try the network calls of the audit again | R-656 | `ci/audit.sh`, `tools/archtest/tests/audit.rs` | `tools/archtest/src/lib.rs#sample` | - | `cargo test -p yw-archtest --test audit --locked` |
+
+- C12, C04, S18 and H32: Uses gets `crates/types/src/names.rs#Name`.
+- C21 and C22 are separate steps, because C12 with both would be above 600 lines. C12 alone is about 550 lines (estimate from the prototype).
+- `chains.sh --check --strict` passes with these rows: 144 chains, 453 steps, critical path 159 (157 before).
+
+New cases for the tests of C12:
+- A fence of 2 points parses and prints the same with `left` and with `right`.
+- 1 fence point gives `invalid_zone`; 64 are accepted; 65 are refused; equal neighbours merge.
+- `up`, `Left` and an empty text as `inward` are refused.
+- `facing_deg` of -0.1 and 360 give `out_of_range`; 359.99 is accepted.
+- Each unused field is refused, and `null` in it is accepted.
+- `points` absent and `null` are refused as a missing field.
+- A bad name is refused, and `"  Front  "` prints `"Front"`.
+
+### New and changed requirements
+
+| ID | Requirement or change | Acceptance check |
+| --- | --- | --- |
+| R-016 (new) | A name must have 1 to 64 characters after the spaces at both ends are removed, and no control character. | `"  Front  "` prints `"Front"`; 64 times `é` is accepted; 65 times, an empty text, spaces only and a tab between letters give `invalid_name` |
+| R-006 | G-F3, G-F5 | (0.1, 0.1), (0.5, 0.5), (0.9, 0.9) as a yard gives `invalid_zone`; a crossing fence is accepted; `inward` on a door gives `invalid_zone` |
+| R-007 | G-F1, G-F5 | `left` and `right` print the same; `up` gives `unknown_value`; `facing_deg` 360 gives `out_of_range` |
+| R-030 | G-F1, G-F2 | Line (0.1, 0.5) to (0.9, 0.5) with `right`: a step from y 0.4 to 0.6 gives a trigger, the opposite step none; with `left` the reverse. A step over two segments counts by the last crossing |
+| R-326 | G-F11 | A `door_id` that names a yard, or no zone of the set, gives `invalid_zone`, and nothing is saved |
+| R-519 | G-F2 | A turn changes `left` to `right`; the first arrow points to the yard; a change from fence to yard sends no `inward` |
+| R-001 | Limit of G-F10 | No new check |
+
+### Documents to change
+
+| File | Items |
+| --- | --- |
+| `standards.md` | New ST-66: each checkout builds in its own folder. Enforcement: lint, `ci/check.sh files` |
+| `architecture.md` | Types table: `Zone`, new `Name`; range of decision IDs |
+| `requirements.md` | Rows above; Defaults "Names"; limits of JSON codes; Edge cases R-001, R-006, R-007, R-016, R-030, R-326, R-519 |
+| `guardrails.md` | G-17, G-19, G-36 |
+| `plan.md` | Rows above; notes on C12, C21, C22, Z50 and Z53; waves |
