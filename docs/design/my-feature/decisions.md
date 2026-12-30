@@ -1399,3 +1399,87 @@ The jobs `t2` and `steps` do not change: their conditions are false for these ta
 Text for "Limit of T3" in `guardrails.md`:
 
 > `main` is the default branch of GitHub and is for production; `dev` is for development (D18). GitHub starts a schedule or a manual run only when `main` has the workflow file. `main` gets it with the first merge of `dev` by the user. Until then only the tags `build-*` start T3. They test the tagged commit of `dev`. The integrator pushes `build-<n>` after each build step, and `build-<n>-<k>` on the newest commit of `dev` before a release. After the first merge the schedule tests `main` each day, not `dev`, and the tags continue to test `dev`. This applies to G-27, G-28, G-30 and G-35. G-29 and G-31 need a device or a cluster and are run by hand. No step waits for T3. A job on GitHub stops after 6 hours: when T3 needs more, the integrator divides it into one job for each part of `ci/scheduled.sh`.
+
+## Revision 9: gaps found in the clock step, and lint conflicts of the next steps of skeleton (2026-12-30)
+
+The architect made the choices G-I1 to G-I15. D0 to D18, A1 to A46, the rows of `guardrails` and the code of all committed steps do not change. No check changes. "Tested" means a scratch copy of 07494a7 with the uncommitted code of K23, checked with Clippy or the archtest.
+
+### Decisions
+
+| ID | Closes | Decision | Reason | Documents and steps |
+| --- | --- | --- | --- | --- |
+| G-I1 | K23 blocked by ST-51 | `Clock::sleep` gets the name `Clock::wait`. A test in `crates/` or `services/` has no name `sleep` outside a `t3_` function, also not for a local variable. | The archtest refuses each token `sleep`. Tested: after the change in `clock.rs` and its test, the archtest and the tests of `yw-kit` pass. | `Clock` row; K23 |
+| G-I2 | K23 range, parts, first poll | The present code is the rule. The forms are below. | Tested. | `Clock` row, Defaults (Clock); K23 |
+| G-I3 | K23 `new_uuid` | Two limits are accepted. From about the year 10889 the ID has only the low 48 bits of the milliseconds; the version stays 7. The crate `uuid` panics when the system gives no random bytes. No test is necessary for them. | The first is tested; the second was read in `uuid` 1.30.0. | `new_uuid` row; K23 |
+| G-I4 | C17 revision 0 | The reader of `EventMessage` accepts `revision` from 0 to 4294967295. Only `Event` refuses 0. C17 stays. | The message has no check between fields and no range of its own. The engine makes the value from an `Event`. | Messages of the pipeline |
+| G-I5 | C17 copy of `read_reason` | The copy in `msg.rs` is accepted. A third use makes one shared `pub(crate)` function. | No later step of `skeleton` has the two files. The tests of C17 cover the empty reason. | Plan note |
+| G-I6 | G-29 | G-29 is run by hand, with a record. No job uses a self-hosted runner. | `ci.yml` forbids it, because the repository is public (D14). The text "Limit of T3" is correct already. | G-29 |
+| G-I7 | K26, K32, A20, A32: many fields | `Frame`, `FrameHeader`, `ModelArtifact` and `AdapterReport` have public fields and no constructor with all fields. | Clippy refuses more than 7 arguments, each `bool` argument, and the private field `frame_time` in `Frame`. Tested with `Frame`: private fields fail, public fields pass. | Rust interfaces; K26, K32, A20, A32 |
+| G-I8 | All steps: `bool` argument | No function has a `bool` argument, also not a private one. A flag is a public field or an enum. A struct has 3 `bool` fields at most; `AdapterReport` has 3 already. | `max-fn-params-bools = 0` applies to private functions too. Tested. | Plan note |
+| G-I9 | K24, K25: async with no await | `Bus` keeps its list of subscribers in a `tokio::sync::Mutex`, and `publish` and `subscribe` await its lock. | Clippy refuses an `async fn` with no `await` (`unused_async`). Tested with `publish`, `subscribe` and `next`. | `Bus` row; K24, K25 |
+| G-I10 | K29 `next()` | `FrameReader::next(&self)` is async. `FrameWriter::send(&self, &Frame)` also takes `&self`. | Clippy refuses a public `next(&mut self)` that is not async (`should_implement_trait`). `&self` works in the `Arc` of G-I11. `next` is tested; `send` is not. | `FrameWriter` row; K29 |
+| G-I11 | V11, M10, D15, E13, H50: `start(parts)` | `start(parts: Parts)` puts the parts into an `Arc`. The function in a module is `start(&Arc<Parts>, &mut JoinSet<()>)`. | Clippy refuses `parts` by value when the function does not consume it. Tested with V11. | `start(parts)` row; these five steps |
+| G-I12 | M10, D15: pure modules | A pure module of `standards.md` gets no `start` function. In these two services: `level`, `regions`, `rate`, `tamper`, `group`, `share`. | `JoinSet` is from `tokio`, and the archtest `pure` refuses it there (ST-21). Tested with `level.rs`. | D-42; M10, D15 |
+| G-I13 | S28 helper | `crates/store/tests/common/mod.rs` has one public function, and each test file that has `mod common;` calls it. All else in the file is private and used by it. | Each test file is its own program, and an unused function fails as `dead_code`. Tested. | D-59; S28 |
+| G-I14 | F01, R22, D19: `f64` to `f32`, fraction to pixel | One small private function limits the value and converts it. Only this function has `#[expect(clippy::<lint>, reason = "...")]`. The index exceptions in "Exceptions" of `standards.md` use the same form. | Clippy refuses the plain cast. ST-07 permits a named rounding function. Tested. | Plan note; F01, R22, D19 |
+| G-I15 | K31, A22, K29, K32, S27 | K31 makes the name of the shared memory from the process ID and a counter. `Registry` has `Default`. K29, K32 and S27 read JSON with `read_json`. | ST-41 refuses a random name; Clippy refuses `new()` with no `Default`; ST-67. Only `Default` is tested. | K31, A22; Uses of K29, K32, S27 |
+
+### Forms for K23
+
+| Item | Form |
+| --- | --- |
+| `wait(Duration)` | Async. The time counts from the first poll, not from the call: an `advance` before the first poll does not count. `wait` of zero ends at the first poll |
+| `wait` on the system clock | Needs a tokio runtime with a timer; with no runtime it panics |
+| `advance` past the range | No panic. `now()` stays at the last `Instant`, and `monotonic()` stops at `Duration::MAX`. Then each `wait` ends at its first poll |
+| `advance` with a part below 1 microsecond | The part is kept and adds up. `monotonic()` shows it. `now()` shows whole microseconds, rounded down |
+| Test of a service that waits | Move the clock in small steps with `tokio::task::yield_now()` between them, because one large step can come before the first poll. Not tested |
+
+### New and changed requirements
+
+No requirement row is new. The row "Clock" of Defaults gets the first four forms above. K23 proves them:
+
+| Case | Expected result |
+| --- | --- |
+| `advance(Duration::MAX)` two times, from a start of 0, -5, the first and the last `Instant` | `now()` is the last `Instant`; `monotonic()` is `Duration::MAX`; a `wait(Duration::MAX)` is ready at its first poll |
+| `advance` of 700 ns, four times | `now()` moves by 0, 1, 2 and 2 microseconds in total; `monotonic()` is 2,800 ns |
+| `wait(1 s)` is made, then `advance(1 s)`, then the first poll | Pending; ready after one more `advance(1 s)` |
+| `wait(Duration::ZERO)` | Ready at the first poll |
+
+### Where the method is named
+
+| Place | Action |
+| --- | --- |
+| `architecture.md`, `Clock` row | Change |
+| `crates/kit/src/clock.rs`, `crates/kit/tests/clock.rs` | K23 changes the method, its comment, the calls and the local variable `sleep` |
+| `decisions.md`, revisions 7 and 8 | Stay as history; this revision wins |
+| ST-51, G-12, `edges.rs`, and the fake `sleep` of Z53 | Stay: they name the real sleep |
+
+### Plan rows
+
+| Changed row | Change |
+| --- | --- |
+| K29, K32, S27 | Uses: add `crates/types/src/problem.rs#read_json` |
+
+- No step is added, removed or moved. The row of K23 does not change.
+- `chains.sh --check --strict` was not run with these three rows. Run it before the commit of `plan.md`.
+
+### Check of K24 to X16
+
+| Result | Steps |
+| --- | --- |
+| Conflict found and corrected above | K24, K25, K26, K29, K31, K32, A20, A22, A32, F01, R22, S28, V11, M10, D15, D19, E13, H50 |
+| Trial code passed ESLint and `tsc` | W31 with a sample of the types; W33 with `vi.stubGlobal("fetch", ...)`. A page test cannot use the name `fetch` directly |
+| Only the stated form was read against the rules, no conflict found | A21, A23, A24, R03, R29, R30, S24, S26, S27, V12, M11, D17 |
+| Not examined: no Rust form in the documents, or not reached | K27, K28, K30, A25 to A31, A33, F02, R23 to R28, R31, S22, S23, S25, S29, D16, E14 to E16, H51 to H53, H55, W32, X15, X16 |
+
+The steps of the last row go to the gaps file. Each of their testers applies G-I1, G-I8 and G-I14.
+
+### Documents to change
+
+| File | Items |
+| --- | --- |
+| `standards.md` | none |
+| `architecture.md` | Rows `Clock`, `new_uuid`, `Bus`, `Frame`, `FrameWriter` and `FrameReader`, `ModelArtifact`, `start(parts)`; `FrameHeader`; `AdapterReport`; `Registry`; `revision` of `EventMessage`; D-42 (no `start` in a pure module); D-59 (one public function); range of decision IDs |
+| `requirements.md` | Defaults, row "Clock" |
+| `guardrails.md` | G-29, text only: "`tests/system/run.sh` by hand, with a record. No job runs on a self-hosted runner, because the repository is public (D14)" |
+| `plan.md` | Rows above; notes on K23 to K26, K29, K31, K32, A20, A22, A32, F01, R22, S28, V11, M10, D15, D19, E13 and H50; note of G-I5; note of G-I8 for all steps |
