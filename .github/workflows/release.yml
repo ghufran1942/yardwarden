@@ -1,0 +1,72 @@
+name: release
+
+# Owned by the integrator agent. ci/release-check.sh guards this file (G-32).
+#   build-<n>  private build of a build step: T1, then the jobs of t2.yml
+#              (R-654, D-57)
+#   v*         release: its gate stops it until a person signs the name check
+#              (R-655) and each adapter has a device record or is experimental
+#              (R-636)
+# The repository is public. No step sends an image to a registry, keeps one as
+# an artifact or publishes a release. No job has a secret or more than read
+# permission. Only a tag starts it, never a pull request.
+on:
+  push:
+    tags: ['build-*', 'v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Gate of a release (name check, device records)
+        if: startsWith(github.ref_name, 'v')
+        run: bash ci/release-check.sh
+
+      - name: No image leaves this build
+        run: bash ci/release-check.sh --self-test
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.16.0
+
+      - name: Cache of the test programs
+        uses: actions/cache@v4
+        with:
+          path: .devteam/cache/tools
+          key: tools-${{ runner.os }}-${{ hashFiles('ci/tools.lock') }}
+
+      # The pins are those of ci.yml.
+      - name: Install the toolchains
+        env:
+          UV: uv-x86_64-unknown-linux-gnu
+          UV_SHA256: 8681d8921e7d520fb368991dcf5f9c1905b80f5bf2a265a0ed085c8d8e342477
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          pushd "$RUNNER_TEMP"
+          curl -sSfLO "https://github.com/astral-sh/uv/releases/download/0.12.6/$UV.tar.gz"
+          printf '%s  %s.tar.gz\n' "$UV_SHA256" "$UV" | sha256sum -c -
+          tar -xzf "$UV.tar.gz" -C bin --strip-components=1 "$UV/uv"
+          "$RUNNER_TEMP/bin/uv" python install 3.13.15
+          echo "$RUNNER_TEMP/bin" >>"$GITHUB_PATH"
+          popd
+          rustup toolchain install
+          cargo install --locked cargo-nextest@0.9.154
+          bash ci/tools.sh
+
+      - name: Check (t1)
+        run: |
+          set -a; . .devteam/config; set +a
+          bash -c "$CHECK_T1"
+
+  # After the gate and T1 only.
+  t2:
+    needs: build
+    uses: ./.github/workflows/t2.yml

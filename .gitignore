@@ -1,2 +1,9 @@
 .devteam/worktrees/
 .devteam/state/
+.devteam/cache/
+/target/
+node_modules/
+/web/dist/
+.venv/
+__pycache__/
+/worker/mutants/

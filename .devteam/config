@@ -7,32 +7,9 @@
 # default branch). Empty: CHECK_T1 is used.
 # t1, per chain tip, merge and landing: format, lint, type check, all tests,
 # build. Deterministic. No network, no wall-clock tests (those are T3, in CI).
-# No product code or toolchain yet. These checks cover the repository files that
-# exist, and fail on any file outside that set, so new code cannot pass unchecked.
-# The guardrails chain replaces CHECK_T0 and CHECK_T1 with the toolchain's checks.
-CHECK_T1='
-set -euo pipefail
-rc=0
-git ls-files >/dev/null
-while IFS= read -r -d "" f; do
-  [ -e "$f" ] || [ -L "$f" ] || continue
-  case "$f" in
-    LICENSE|*.md|.gitignore|.DS_Store|*/.DS_Store|.claude/*|.devteam/*|.github/*|docs/*) ;;
-    *) echo "FAIL: no check covers $f; update CHECK_T0 and CHECK_T1 in .devteam/config"; rc=1 ;;
-  esac
-done < <(git ls-files -z --cached --others --exclude-standard)
-if git grep --untracked -InE "^(<{7}|>{7}|[|]{7})( |$)"; then
-  echo "FAIL: merge conflict markers"; rc=1
-else
-  [ "$?" -eq 1 ] || { echo "FAIL: conflict marker search"; rc=1; }
-fi
-bash -n .devteam/config || { echo "FAIL: .devteam/config syntax"; rc=1; }
-python3 -I -m json.tool .claude/settings.json >/dev/null || { echo "FAIL: .claude/settings.json is not valid JSON"; rc=1; }
-[ "$rc" -ne 0 ] || echo "no product code: repository file checks passed"
-exit "$rc"
-'
-# No units to map changed paths to, so t0 runs the full set.
-CHECK_T0="$CHECK_T1"
+# ci/check.sh holds the commands and the mapping of changed paths to crates.
+CHECK_T1='bash ci/check.sh t1'
+CHECK_T0='bash ci/check.sh t0'
 # Budgets in seconds. A slower run passes and is logged to .devteam/state/budget.log.
 T0_BUDGET=120
 T1_BUDGET=600
@@ -46,7 +23,14 @@ T1_BUDGET=600
 # BUILD_ENV='RUSTC_WRAPPER=sccache
 # CARGO_INCREMENTAL=0
 # CARGO_TARGET_DIR=$DEVTEAM_CACHE/target-$DEVTEAM_SLOT'
-BUILD_ENV=""
+# YW_TOOLS: the test programs of ci/tools.lock (G-17). `bash ci/tools.sh` gets them.
+# sccache (G-36) must be installed where check.sh runs. CARGO_INCREMENTAL=0:
+# sccache does not cache incremental builds. Do not set SCCACHE_BASEDIRS: it can
+# mix the paths of two worktrees.
+BUILD_ENV='RUSTC_WRAPPER=sccache
+CARGO_INCREMENTAL=0
+CARGO_TARGET_DIR=$DEVTEAM_CACHE/target-$DEVTEAM_SLOT
+YW_TOOLS=$DEVTEAM_CACHE/tools'
 # Retry a failing check once; a pass on retry is logged as flaky.
 FLAKY_RETRY=1
 # Extended regex naming a failure line in check output. Unset: a generic default.

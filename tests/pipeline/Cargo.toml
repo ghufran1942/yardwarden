@@ -1,0 +1,36 @@
+[package]
+name = "yw-pipeline"
+description = "Pipeline and scene tests: the services in one process"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "signal", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }
+tracing = "0.1"
+yw-adapter-api.workspace = true
+yw-adapter-cpu.workspace = true
+yw-api = { path = "../../services/api" }
+yw-detection = { path = "../../services/detection" }
+yw-engine = { path = "../../services/engine" }
+yw-framebus.workspace = true
+yw-kit.workspace = true
+yw-motion = { path = "../../services/motion" }
+yw-rules.workspace = true
+yw-store.workspace = true
+yw-stream = { path = "../../services/stream" }
+yw-types.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

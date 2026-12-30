@@ -1,0 +1,2 @@
+# ST-01: rustfmt defaults.
+edition = "2024"
