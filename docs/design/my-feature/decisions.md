@@ -1483,3 +1483,162 @@ The steps of the last row go to the gaps file. Each of their testers applies G-I
 | `requirements.md` | Defaults, row "Clock" |
 | `guardrails.md` | G-29, text only: "`tests/system/run.sh` by hand, with a record. No job runs on a self-hosted runner, because the repository is public (D14)" |
 | `plan.md` | Rows above; notes on K23 to K26, K29, K31, K32, A20, A22, A32, F01, R22, S28, V11, M10, D15, D19, E13 and H50; note of G-I5; note of G-I8 for all steps |
+
+## Revision 10: the frame bus (2026-12-30)
+
+The architect made the choices G-J1 to G-J14. D0 to D18, A1 to A46, the rows of `guardrails` and the code of all committed steps do not change. No check changes. "Tested" means a prototype on a scratch copy of 8a72c3d on a Mac: Clippy with `-D warnings`, rustfmt, the archtest, `cargo deny check licenses bans sources`, and the tests of K26 with two tests of the free of a slot. The prototype was not compiled or run on Linux.
+
+### Decisions
+
+| ID | Closes | Decision | Reason | Documents and steps |
+| --- | --- | --- | --- | --- |
+| G-J1 | K26 type of `pixels` | `Frame.pixels` is `bytes::Bytes`. A new frame owns its bytes (`Vec<u8>` with `.into()`, or `collect()`). A received frame is made with `Bytes::from_owner`; the owner frees the slot when the last copy is dropped. | An own type needs `Deref`, `FromIterator`, `From<Vec<u8>>`, `Clone`, `PartialEq` and `Debug`, and `frame.rs` must know the shared memory. Tested. | `Frame` row; K26, K28, K29 |
+| G-J2 | K26 dependency | `crates/framebus/Cargo.toml` gets `bytes = "1.9"`. `Cargo.lock` gets one line; the version 1.12.2 is there already. No other crate needs `bytes` to make or read a frame. | `from_owner` is in 1.9 and later. The licence is MIT. Tested: `deny.toml` and the archtest accept it. | K26 |
+| G-J3 | R-136 "frame 10 at the next read" | The reader asks for each frame. The writer sends a header only as the answer. A frame that waits is not held, so a newer frame of its camera replaces it. | If the writer sends each header at once, the first three frames hold the slots and the reader gets an old frame. Tested with 10 frames: frame 10, `dropped()` is 9. | Frame bus; K28, K29 |
+| G-J4 | K29, K30 messages of the reader | The reader sends `"next"` or `{"free":{"camera":"<id>","handle":2}}`. Each has the length of 4 bytes, as a header has. This replaces `{camera, handle}`. | Two messages need two names. Tested. | Frame bus; K29 |
+| G-J5 | K28, K29 memory of a slot | Each slot has its own shared memory. The writer sends the file descriptor with each header, not only with the first one of a camera. A frame of another length gets a new memory for its slot. | A change of the size then needs no version of the ring: a held slot is never replaced. A new reader needs no special case. Tested with a change of the size. | Frame bus; K28, K29, K31 |
+| G-J6 | K27 rule, full ring | A new frame replaces the waiting frame of its camera. If none waits, it gets the lowest slot that no reader holds. If a reader holds all three, the new frame is dropped, `dropped()` rises by 1, and `send` gives `Ok`. | S1-R209. Only the waiting frame can be old, so it is always "the oldest one that no consumer holds". Tested. | Frame bus; K27 |
+| G-J7 | K26 names | The format is the enum `PixelFormat` with `Rgb24`, `Nv12`, `Device`. `handle` has the type `SlotId(pub u8)`, a plain number in JSON. `FrameHeader` comes with K26. | ST-23. Tested with the test file of K26, which does not change. | `FrameHeader`; K26 |
+| G-J8 | K28 size above 7680 x 4320 | K28 refuses it in `Ring::write`, and so in `send`, with `out_of_range`. `width` is from 1 to 7680 and `height` from 1 to 4320. K29 makes the same check on each received header. | The two limits are inclusive (Defaults). The refusal by `send` is tested. | R-136 edge row; K28, K29 |
+| G-J9 | Error codes | One type `FrameError` in `frame.rs`, in the table below. K28 makes it; K32 adds two variants. | The callers do the same for each: report the code, then connect again or skip the frame. | Rust interfaces; K28, K32 |
+| G-J10 | `format` `device` | The Unix transport refuses `device` with `unsupported_format`. A later chain that shares device memory changes this. | The shared memory cannot hold such pixels. | Frame bus; K28 |
+| G-J11 | K30 lost reader | When a connection ends, the writer first frees the slots of that reader and then closes the connection. A `free` for a slot that this reader does not hold is ignored. | A test can read to the end of the connection and then knows that the slots are free, with no sleep (ST-51). Tested: with no free, the test fails. | Frame bus; K30 |
+| G-J12 | Held frame after its reader is dropped | The connection stays open until the reader and all its frames are dropped. | If it closed before, the writer could change pixels that are still read. | K29 |
+| G-J13 | K24 `BusError` | The present code is the rule: one variant `Json`, with the text "the message cannot be written as JSON" and no `code()`. `subscribe` keeps its `Result`. K03 adds the variants of MQTT, and `code()` if a caller needs it. | `Json` is a fault of the program and does not come from input. The subscribe of MQTT can fail. | `Bus` row; K24, K03 |
+| G-J14 | K24 memory of a subscription | Accepted: the local bus has no limit. It is for tests and for the pipeline test in one process (D-3), which end. K03 sets the limit of a subscription of the MQTT bus. | A limit drops messages, and the local bus drops none. | `Bus` row; K24, K03 |
+
+### Forms
+
+**K26, `frame.rs`**
+
+| Item | Form |
+| --- | --- |
+| `PixelFormat` | Enum `Rgb24`, `Nv12`, `Device`; JSON `rgb24`, `nv12`, `device`. `Copy` |
+| `SlotId` | `SlotId(pub u8)`, from 0 to 2. `Copy`. The reader of a header does not refuse 3 or more |
+| `Frame` | `{camera: CameraId, frame_time: Instant, width: u32, height: u32, format: PixelFormat, regions: Vec<NormBox>, full_frame: bool, pixels: Bytes}`. `Clone`, `Debug`, `PartialEq`. A clone does not copy the pixels. No log prints a `Frame` |
+| `FrameHeader` | The same fields without `pixels`, and `seq: u64`, `handle: SlotId`. `Clone`, `Debug`, `PartialEq`, `Serialize`, `Deserialize` |
+
+**K27, `ring.rs`**: `Slots` is for one camera and has `Default`.
+
+| Function | Result |
+| --- | --- |
+| `target(&self) -> Option<SlotId>` | The slot that the next frame gets (G-J6). `None`: a reader holds all three |
+| `put(&mut self) -> Option<SlotId>` | A new frame waits in the slot of `target()`. `dropped()` rises by 1 when it replaces a waiting frame, and when the result is `None` |
+| `take(&mut self) -> Option<SlotId>` | Gives the waiting frame to a reader, which then holds the slot. `None`: no frame waits |
+| `free(&mut self, SlotId)` | The slot is free. No effect for a slot that is not held, for 3 or more, and the second time |
+| `dropped(&self) -> u64` | The frames that no reader got |
+
+**K31, `ring.rs`**: `SharedMemory`.
+
+| Function | Result |
+| --- | --- |
+| `new(length: usize) -> io::Result<Self>` | Name `/yw-<process ID>-<counter>`, only for the owner, removed before the function returns. A name that exists: the next number. On Linux `fallocate` reserves the bytes, so a full `/dev/shm` gives an error and does not stop the process. Not tested on Linux |
+| `bytes_mut(&mut self) -> &mut [u8]` | Exactly `length` bytes, all 0 at first |
+| `file(&self) -> Arc<OwnedFd>` | The file descriptor |
+| `open(file: &OwnedFd, length: usize) -> io::Result<Mmap>` | Reads only. `length` above the size of the area gives the kind `UnexpectedEof`. The system can round the size up to a full page, so a test uses one that is much larger |
+
+**K28, `ring.rs`**: `Ring` has the frames of all cameras and has `Default`.
+
+| Function | Result |
+| --- | --- |
+| `write(&mut self, &Frame) -> Result<(), FrameError>` | Checks the size, the format and the number of bytes, in this order. Then it copies the pixels to the slot. `Ok` also for a full ring. An error changes nothing: the waiting frame, `seq` and `dropped()` stay |
+| `take(&mut self) -> Option<(FrameHeader, Arc<OwnedFd>)>` | The waiting frame of the camera that waits longest. A camera keeps its place when a newer frame replaces its waiting frame |
+| `free(&mut self, CameraId, SlotId)` | As `Slots::free`. An unknown camera has no effect |
+| `dropped(&self) -> u64` | The sum of all cameras |
+| `PixelFormat::bytes(self, width: u32, height: u32) -> Result<usize, FrameError>` in `frame.rs` | `rgb24`: width x height x 3. `nv12`: width x height + 2 x (width / 2, rounded up) x (height / 2, rounded up). `device`: `UnsupportedFormat` |
+
+- `seq` starts at 1 for each camera and rises by 1 for each frame that passes the checks, also for a dropped one. The reader can see a gap.
+- The memory of a camera stays until the writer is dropped. This limit is accepted.
+
+**Errors**: `FrameError` has `code(&self) -> &str`. Each text but that of `Refused` starts with `<code>: `.
+
+| Variant | Code | Step |
+| --- | --- | --- |
+| `OutOfRange` | `out_of_range` | K28 |
+| `InvalidPixels` (number of bytes) | `invalid_pixels` | K28 |
+| `UnsupportedFormat` | `unsupported_format` | K28 |
+| `Io(io::Error)` | `io_error` | K28 |
+| `HeaderTooLarge` | `header_too_large` | K32 |
+| `Refused(Problem)` | the code of the `Problem` | K32 |
+
+**K32, `frame.rs`**
+
+| Function | Result |
+| --- | --- |
+| `write_message<T: Serialize>(&T) -> Result<Vec<u8>, FrameError>` | The length of 4 bytes, big-endian, then the JSON. More than 65,536 bytes of JSON: `HeaderTooLarge` |
+| `take_message<T: DeserializeOwned>(&mut Vec<u8>) -> Result<Option<T>, FrameError>` | Removes the first message from the bytes. `Ok(None)`: not all of it is there, and the bytes stay. A length of 65,537 or more gives `HeaderTooLarge` when only its 4 bytes are there. A length of 0 gives `Refused` with `invalid_json`. The bytes after the message stay |
+
+**K29, `unix.rs`**
+
+| Function | Result |
+| --- | --- |
+| `FrameWriter::bind(&Path) -> Result<Self, FrameError>` | Not async, but needs a tokio runtime; with no runtime it panics. An old socket file is replaced. Another kind of file gives `Io` and stays |
+| `FrameWriter::send(&self, &Frame) -> Result<(), FrameError>` | Not async, does not wait for a reader. With no reader the frame waits |
+| `FrameWriter::dropped(&self) -> u64` | As `Ring::dropped` |
+| `FrameReader::connect(&Path)`, async, `Result<Self, FrameError>` | No socket: `Io`. It does not try again |
+| `FrameReader::next(&self)`, async, `Result<Frame, FrameError>` | Waits with no busy loop. The writer is gone: `Io`. After an error the caller drops the reader and connects again; what a second `next` gives is not defined |
+
+- A `next` that is dropped before its frame came loses nothing: the next call gives that frame. It can then be older than the newest one. This limit is accepted.
+- More than one reader can connect. Each frame goes to one reader.
+- When the `FrameWriter` is dropped, its connections close. Frames that a reader has stay readable.
+- A bad message from a reader closes its connection. The writer and the other readers go on.
+
+**K30, `unix.rs`**: no new public item. Each connection keeps the list of the slots that its reader holds (G-J11).
+
+**For the testers of K29 and K30**
+
+| Case | How a test sees it with no sleep |
+| --- | --- |
+| A dropped frame frees its slot | Drop the frame, send a frame of a second camera, call `next()`. Its answer proves that the free had its effect, because the messages of one reader stay in order |
+| A lost reader | Use a plain `UnixStream`: write the 4 bytes of the length (6) and `"next"`, and read the header. Repeat for three frames. Then call `shutdown()` and read until the end. After that the slots are free |
+| No frame waits | `tokio::select!` with `biased;`, first `reader.next()`, then `std::future::ready(())` |
+| Identity of a frame | `Frame` has no `seq`; use `frame_time` or the pixels |
+
+A helper outside a `#[test]` function has no `unwrap` (ST-03). No function has a `bool` argument (G-I8).
+
+### New and changed requirements
+
+No requirement row is new. The edge row of R-136 and R-137 changes: "size above 7680 x 4320 refused with `out_of_range`"; "all slots held: the new frame is dropped and counted"; "a dropped frame or a lost reader frees its slots". The codes `invalid_pixels`, `unsupported_format`, `header_too_large` and `io_error` are defined in the R-136 row (G-G6).
+
+| Step | Case | Expected result |
+| --- | --- | --- |
+| K27 | `put` 10 times, then `take` | One slot is given; `dropped()` is 9 |
+| K27 | `put` and `take` three times, then `put` | Slots 0, 1, 2; then `None`, and `dropped()` is 1. After `free(SlotId(1))`, `put` gives 1 |
+| K28 | 7680 x 4320 and 7681 x 4320; width 0; `rgb24` 2 x 1 with 5 bytes | Accepted; `out_of_range`; `out_of_range`; `invalid_pixels` |
+| K28 | Camera A, camera B, then A again; `take` two times | The newer frame of A, then B |
+| K28 | A frame of another size while the reader holds an old one | The old pixels do not change |
+| K29 | A clone of `pixels` stays after its frame is dropped | The slot stays held until the clone is dropped |
+| K30 | A reader that holds three slots is lost, then one frame is sent | `dropped()` does not rise, and a new reader gets that frame |
+
+### Plan rows
+
+| Row | Files | Uses |
+| --- | --- | --- |
+| K26 | add `crates/framebus/Cargo.toml`, `Cargo.lock` | add `crates/types/src/geometry.rs#NormBox`, `crates/types/src/problem.rs#read_json` |
+| K27 | no change | `crates/framebus/src/frame.rs#SlotId` in place of `crates/types/src/ids.rs#CameraId` |
+| K28 | add `crates/framebus/src/frame.rs` | `crates/types/src/ids.rs#CameraId`, `crates/types/src/time.rs#Instant` in place of `crates/framebus/src/frame.rs#Frame` |
+| K32 | no change | add `crates/types/src/problem.rs#Problem` |
+| K29 | no change | `crates/framebus/src/frame.rs#take_message`, `crates/framebus/src/ring.rs#Ring`, `crates/types/src/ids.rs#CameraId` in place of the present list |
+| K30 | remove `crates/framebus/src/ring.rs` | `crates/framebus/src/ring.rs#Ring`, `crates/framebus/src/frame.rs#Frame` in place of the present list |
+
+- The row of K31 does not change. No step is added, removed or moved.
+- `chains.sh --check --strict` passes with these rows.
+- `unix.rs` of the prototype has 295 lines with K30 and with few comments. K29 has space for about 300 lines of tests below `STEP_MAX` (600).
+- K14 can use `write_message`, `take_message`, `Ring::take` and `SharedMemory::open` with no change to `ring.rs`. K14 was not examined.
+
+### Not tested
+
+| Item | Where it is checked |
+| --- | --- |
+| Linux: `fallocate`, `/dev/shm`, the file descriptor between two containers | The CI run of K31 and K29 for the first two; the containers only in `deploy-compose` |
+| `nv12`, a header above 4 KiB, a second reader at the same time, `bind` on a file that is not a socket | K28, K29 |
+
+### Documents to change
+
+| File | Items |
+| --- | --- |
+| `standards.md` | none |
+| `architecture.md` | "Frame bus": rows `FrameHeader`, `format` and Rule; the list "Frame bus on Linux" (G-J3 to G-J6, G-J11). Rust interfaces: rows `Frame`, `FrameWriter` and `FrameReader`, `Bus`; new rows `Slots`, `SharedMemory`, `Ring`, `FrameError`, `write_message` and `take_message`. Range of decision IDs |
+| `requirements.md` | R-136: the four codes; edge row of R-136 and R-137 |
+| `guardrails.md` | none |
+| `plan.md` | Rows above; notes on K24, K26 to K32 and K03 (G-J14) |
