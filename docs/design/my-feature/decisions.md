@@ -1285,3 +1285,117 @@ Not tested: the tables on PostgreSQL, the frame bus on Linux and between contain
 | `requirements.md` | Rows above; Defaults (empty input, error text, names); codes of JSON errors with their limits; Edge cases R-006, R-007, R-015 to R-018, R-024, R-039, R-330 |
 | `guardrails.md` | T3 and G-17 |
 | `plan.md` | Rows above; notes on C05, C07, C15 to C25, S08, S11, S23, S26, S27, R24 to R30, M05 and W33; After of two chains; waves |
+
+## Revision 8: gaps found in the message and event steps of skeleton (2026-12-29)
+
+D18 is a decision of the user. The architect made the choices G-H1 to G-H18. D0 to D17, A1 to A46 and the code of all committed steps do not change. "Tested" means a scratch program with the code of f4017ac and the uncommitted `msg.rs` of C27, now deleted.
+
+### Decided by the user
+
+| ID | Question | Answer | Effect |
+| --- | --- | --- | --- |
+| D18 (2026-12-29) | Default branch of GitHub | "change the default to main. dev is for development and main for production" | `main` stays the default branch of GitHub and is for production. `dev` is for development. Only the user merges `dev` into `main`. The pipeline lands on `dev`: `DEFAULT_BRANCH=dev` in `.devteam/config` stays, and "default branch" in the text of the pipeline means `dev`. Closes G-G20. |
+
+### Decisions
+
+| ID | Closes | Decision | Reason | Documents and steps |
+| --- | --- | --- | --- | --- |
+| G-H1 | C27 blocked by ST-57 | The test file of C27 is `crates/types/tests/messages.rs`, and its Proof has `--test messages`. C16, C17 and C07 add to this file. There is no `envelope.rs`. No guardrail changes. | C27 is the first step with code in `msg.rs`. The sizes of C16 and C17 do not change, because `step.sh` counts changed lines only. | Row C27 |
+| G-H2 | C27 `schema` | A reader refuses each `schema` other than 1 with `unknown_value` (422), and `detail` says "`schema` must be 1". Below 0 or above 4294967295 gives `out_of_range`; text or a fraction gives `invalid_type`; absent or `null` gives `missing_field`. The error text starts with `unknown_value: `, so `problem.rs` does not change. | A new number means that an old reader cannot read the message. Tested. | R-003; C27 |
+| G-H3 | C27 Rust form | `Message<T>` has private fields. `Message::new(at, device, body)` sets `schema` to 1. Read methods: `schema()`, `at()`, `device()`, `body()`. | This is the present code of C27. | Types and messages; C27 |
+| G-H4 | C27 field with the name of the envelope | No body has a field `schema`, `at` or `device` at its top level. Below the top level these names are permitted. Each step that adds a message has a test that prints it and reads it again. | Such a body prints the name two times, and the reader gives `invalid_type`, so that test finds it. Tested. No topic in the table has such a field, so C07 needs no change. | Messages; C16, C17, C07 |
+| G-H5 | C27 topic of an `invalid_json` fault | `Received` has `topic()`, `payload()` and `read::<T>()`. `read()` gives the `Problem` of `read_json` with no change. No step puts the topic into the `Problem`. The service that reads the message counts it and logs the code with `topic()`. | The receiver has both values. | Edge case R-003; K24 |
+| G-H6 | C23 reading a `Problem` | The reader accepts each code that is not empty. `title` does not have to agree with the code, and the text that was read stays. `status` is a whole number from 0 to 65535. A type with no code gives `invalid_type`. C23 stays. | `title` and `status` in the body are only information; the status of the HTTP answer counts. Tested. | R-015 |
+| G-H7 | C23 code in a log line | `Client` (K06) uses a `Problem` only when its code has 1 to 64 characters of `a-z`, `0-9` and `_`. Else it reports the HTTP status only, as in G-G8. When the body and the answer have different statuses, the status of the answer counts. | Text of another program must not go into a log with no check. K06 can do it and `problem.rs` stays. | K06 |
+| G-H8 | C24 | `_+5`, `_05` and `_-0` as the number of a `TrackId` give `invalid_id`. C24 stays. | One track has one text. | R-017 |
+| G-H9 | C25 parts that do not agree | `id` or `camera_id` that does not agree with `track`, or `start` that is not the time of the first trigger, gives `invalid_event` (422). An absent `id`, `camera_id`, `start`, `triggers` or `path` gives `missing_field` (400). An absent `end` is an open event. C25 stays. | Tested. | R-018 |
+| G-H10 | C25 times | Two triggers can have the same time, and also two path points. The code does not compare the path with `end`, with the triggers or with the start of the track, so such an event is accepted. | The engine makes these values. A check at the reader finds no user fault. | R-018, with a limit |
+| G-H11 | C25 `revision` | A whole number from 1 to 4294967295. 0 gives `invalid_event`; -1 and 4294967296 give `out_of_range`. | Tested. | R-018 |
+| G-H12 | C25 fault in a part | A bad part gives its own code, for example `out_of_range` for a score and `invalid_id` for a track. `invalid_event` is only for parts that are good alone and do not agree. | Same rule as in R-015. Tested. | R-018, `Event` table |
+| G-H13 | C25 `reason` | Only the empty text counts as missing. A text of spaces only is accepted, except where a row removes the spaces (R-016). The limit of 1,000 characters is for text that a user or another program sends to the API. It does not apply to `reason`. | The platform writes the reason from the fixed sentences of R-039. | Defaults (empty input, sizes) |
+| G-H14 | R-329, S23 | Table `events` gets the column `images_deleted_us`, `BIGINT` or null. `save_event` never changes it. | A landed migration never changes (ST-15), so S23 must have it. | Columns of `0001_base.sql`; S23, S25 |
+| G-H15 | R-328, R-329 answer | The answers of `/events` and `/events/{id}` have the fields of `Event` and also `saved_at`, `mark` and `images_deleted_at`, each `null` when not set. The two times are `Instant`. `mark` is `correct` or `false_alert`; the last mark wins. A second save or a second delete does not change its time. | `Event` stays as committed. H53 does not have these fields; H14 adds them, and the test of H53 permits more fields. | R-328, R-329; C06, S08, H14, H15 |
+| G-H16 | Found for G-H15 | C06 writes `EventMark` in `label.rs`. S08 writes in `saves.rs` also `mark_images_deleted(event, at)` and `user_state(event)`, which gives `{saved_at, mark, images_deleted_at}`. H14 calls `user_state` for each event of the page (200 at most). H15 sets the time only after all files are gone. | No step wrote or read these values. ST-17 permits no built SQL text, so one query for a list of IDs is not simple. | C06, S08, H14, H15 |
+| G-H17 | Z18, D18: T3 before a release | The tag `build-<n>` also starts the job `t3` of `ci.yml`, on the tagged commit of `dev`. The integrator pushes this tag already (G-G19). For a new test of `dev` in the same build step, and always on the newest commit of `dev` before a release, the integrator pushes `build-<n>-<k>`. It writes each failed T3 test into the gaps file, and gives the user the T3 result before the user merges `dev` into `main`. | A tag uses the workflow file of its own commit, so `main` needs no file. The user does nothing. It adds no branch and no second workflow. | "Limit of T3", G-17, G-27, G-28, G-30, G-31, G-35; one integrator commit |
+| G-H18 | Z18, D18: after the first merge | The workflow file comes to `main` with the first merge. Then the schedule tests `main` each day, not `dev`, and a manual run can select a branch. The tags `build-*` continue to test `dev`. | GitHub starts a schedule only on the default branch. | "Limit of T3" |
+
+### Forms for the next steps
+
+A tester of C16 to K25 did not find these forms in the documents.
+
+| Step | Form |
+| --- | --- |
+| C16, C17 | `DetectionsMessage`, `TracksMessage` and `EventMessage` are the bodies `T` of `Message<T>`. Their fields are public and have the names of the topic table. There is no constructor, because `EventMessage` has nine fields. There is no check between fields |
+| C16 | `full_frame` is `true` or `false`: the model ran on the full frame. `Frame` (K26) has the same type |
+| C17 | An element of `tracks[]` is `ZonedTrack {track: Track, zones: Vec<ZoneRef>}`. In JSON the fields of `Track` and `zones` are in one object. Tested |
+| C17 | `kinds[]` has the order of the triggers. `end` is `null` for an open event. `reason` is `Event::reason()` |
+| C28 | `Topic` has `FromStr`. Only the printed form is read: an ID in another form, another prefix or an unknown name gives `TopicError::UnknownTopic` with the code `unknown_topic` |
+| C28 | `TopicFilter` has the variant names of `Topic` with no ID. `accepts(&Topic)` tells if a topic agrees. `Display` gives the text with `+`. It is not read from text |
+| K23 | `Clock` is `Clone`, and the copies have one time. `now()` gives an `Instant`. `monotonic()` gives a `std::time::Duration` from the start of the clock, 0 for a new set clock. `sleep(Duration)` is async |
+| K23 | `advance(Duration)` moves `now()` and `monotonic()` and ends each sleep whose time has come. It does nothing on a system clock |
+| K23 | `new_uuid(&Clock)` gives a `Uuid`. Its time is `now()` in milliseconds, and a time before 1970 counts as 0. Two IDs of one time are different. The crate `uuid` makes the random part, because `crypto.rs` comes only with K10; ST-41 gets this exception |
+| K24 | `Bus` is `Clone`. `publish`, `subscribe` and `next` are async, so K03 can keep the same tests for MQTT. `publish` and `subscribe` give a `Result` with `BusError` |
+| K24 | `next()` gives `Option<Received>`: `None` when all copies of the `Bus` are gone and no message waits. Each subscription gets each message that its filter accepts, in the order of `publish`. A message with no subscriber is no error |
+| K24 | A test of a bad message reads a good message as another body: this gives `missing_field`, and `topic()` stays correct. K03 has the tests for text that is not JSON, for an empty payload and for the limit of 1 MiB, on both kinds of bus |
+| K25 | Only a topic with `retained()` is kept, the last message for each topic. A new subscription gets the kept messages that its filter accepts before each new message, in the order of the topic text. `Received` does not show that a message was kept |
+
+### Check of the required tests
+
+A script compared each of the 90 lines of `tools/archtest/required-tests.toml` with the Files of all steps in the order of the chains. Each step that writes a source must have the named test in its Files, or an earlier step must have it. Files of `guardrails` steps did not count, because these made empty files only.
+
+| Result | Steps |
+| --- | --- |
+| Test file absent | C27 only |
+| Test file absent after G-H1 | none |
+
+The other steps that re-plan 2 divided have no fault: K31 with K28, K32 with K29, A33 with A30, R31 with R24, S28 with S22, S23 with S29, D19 with D16, H53 with H55, C17 with C28.
+
+### Plan rows
+
+| Changed row | Change |
+| --- | --- |
+| C27 | Files: `crates/types/tests/messages.rs` in place of `crates/types/tests/envelope.rs`. Proof: `cargo test -p yw-types --test messages --locked` |
+| K24 | Uses: `crates/types/src/problem.rs#read_json` in place of `crates/types/src/problem.rs`; add `crates/types/src/ids.rs#DeviceId`, `crates/types/src/time.rs#Instant` |
+| S08 | Uses: add `crates/types/src/label.rs#EventMark` |
+| H14 | Uses: add `crates/store/src/saves.rs#user_state` |
+| H15 | Uses: add `crates/store/src/saves.rs#mark_images_deleted` |
+
+- `chains.sh --check --strict` passes with these five rows: 144 chains, 467 steps, critical path 173, as before.
+- No step is added, removed or moved. This is a revision of the design, not a re-plan of `skeleton`.
+- Sizes: C27 about 300 lines (257 now). S23 and S25 get one or two lines more. The other steps of `skeleton` get no new subject.
+
+### Integrator commit on `dev`, before the tag `build-1`
+
+| File | Change |
+| --- | --- |
+| `.github/workflows/ci.yml` | `on.push` gets `tags: ['build-*']` |
+| `.github/workflows/ci.yml`, job `t1` | `if: github.event_name != 'schedule' && github.ref_type == 'branch'`, because `release.yml` runs T1 for a tag |
+| `.github/workflows/ci.yml`, job `t3` | The condition gets `\|\| github.ref_type == 'tag'` |
+| `.github/workflows/ci.yml`, comment at the top | `t3`: scheduled on `main`, and for each tag `build-*` |
+
+The jobs `t2` and `steps` do not change: their conditions are false for these tags. `actionlint` passes with the three changes. The run with a tag is not tested; `build-1` is the first one.
+
+### New and changed requirements
+
+| ID | Requirement or change | Acceptance check |
+| --- | --- | --- |
+| R-003 | G-H2, G-H4 | Also: `schema` 0 and 2 give `unknown_value` with status 422; 4294967296 gives `out_of_range`; `"1"` gives `invalid_type`; absent and `null` give `missing_field`. Each message prints each field name one time and reads back equal |
+| R-015 | G-H6 | Also: a `Problem` with another `title` than that of its code is read with no change; `status` 65536 gives `out_of_range`; a type with no code gives `invalid_type` |
+| R-017 | G-H8 | Also: `_+5`, `_05` and `_-0` give `invalid_id` |
+| R-018 | G-H9 to G-H12 | Also: another `id`, `camera_id` or `start` gives `invalid_event`; each of these absent, or `path` absent, gives `missing_field`; equal times are accepted; `revision` 0 gives `invalid_event` and 4294967296 gives `out_of_range`; a score of 2 in a trigger gives `out_of_range` |
+| R-328 | G-H15 | Save sets `saved_at`; a second save does not change it. `mark` is `correct` or `false_alert`, and the last one wins. An event with no action has `null` in the three fields |
+| R-329 | G-H15 | After the call no image, clip, vector or label image of the event exists; the event entry stays, with the time in `images_deleted_at`. When a file cannot be deleted, `images_deleted_at` stays `null` |
+
+### Documents to change
+
+| File | Items |
+| --- | --- |
+| `standards.md` | ST-41: exception for the random part of a version 7 ID, which the crate `uuid` makes in `crates/kit/src/ids.rs` |
+| `architecture.md` | `Problem` and `Event` rows; `Message` form and the three reserved names; messages of the pipeline with `ZonedTrack`; `Topic` and `TopicFilter`; Rust interfaces of `Clock`, `new_uuid`, `Bus` and `Received`; column `images_deleted_us`; answer fields of `/events`; range of decision IDs |
+| `requirements.md` | Rows above; Defaults (empty input, sizes); Edge cases R-003 (the topic is beside the fault), R-015, R-017, R-018, R-328 and R-329; limit of R-018 for the path |
+| `guardrails.md` | Section "Limit of T3" with the text below; in G-17 the sentence about the job `t3`; T3 trigger "each tag `build-*`, and the schedule on `main`" |
+| `plan.md` | Rows above; notes on C06, C16, C17, C27, C28, K06, K23 to K25, S08, S23, S25, H14 and H15; the integrator commit before `build-1`; the open point of `api-events` goes |
+
+Text for "Limit of T3" in `guardrails.md`:
+
+> `main` is the default branch of GitHub and is for production; `dev` is for development (D18). GitHub starts a schedule or a manual run only when `main` has the workflow file. `main` gets it with the first merge of `dev` by the user. Until then only the tags `build-*` start T3. They test the tagged commit of `dev`. The integrator pushes `build-<n>` after each build step, and `build-<n>-<k>` on the newest commit of `dev` before a release. After the first merge the schedule tests `main` each day, not `dev`, and the tags continue to test `dev`. This applies to G-27, G-28, G-30 and G-35. G-29 and G-31 need a device or a cluster and are run by hand. No step waits for T3. A job on GitHub stops after 6 hours: when T3 needs more, the integrator divides it into one job for each part of `ci/scheduled.sh`.
