@@ -1048,3 +1048,240 @@ New cases for the tests of C12:
 | `requirements.md` | Rows above; Defaults "Names"; limits of JSON codes; Edge cases R-001, R-006, R-007, R-016, R-030, R-326, R-519 |
 | `guardrails.md` | G-17, G-19, G-36 |
 | `plan.md` | Rows above; notes on C12, C21, C22, Z50 and Z53; waves |
+
+## Revision 7: gaps found in the type steps of skeleton (2026-12-29)
+
+The architect made these choices. D0 to D17 and A1 to A46 do not change. The rows of all committed steps and of C15 do not change. "Tested" means a scratch copy, now deleted.
+
+| ID | Closes | Decision | Reason | Documents and steps |
+| --- | --- | --- | --- | --- |
+| G-G1 | C19 empty text; C20 `null`, `true`, `[]`, `{}`, 7 | An empty text in a field with a fixed list gives `unknown_value` (422). New function `read_json(input)` in `problem.rs` for all JSON input. When serde_json reports "expected value" and the text is correct JSON, `null` gives `missing_field` and each other value that is not a text gives `invalid_type`. The enum types do not change. | One cause and one solution for all present and later enums. The error value alone cannot show the difference; the input can. Tested in a field, an optional field, a list, a flattened message and as the full text. | R-015, Defaults, "Codes of JSON errors"; new C23, new ST-67 |
+| G-G2 | C20 `{"home":null}` | Limit, as in G-F10: the code accepts it as `home`. It is not part of the interface, and no test covers it. | A refusal needs code in each enum. | Limits below the codes; no step |
+| G-G3 | C20 field two times | `fields[]` has the name of an absent field and of a field that is present two times. | serde gives the name, and it is a name of the type, not of the input. | R-015; C23 |
+| G-G4 | C20 line 0, column 0 | With no place, `detail` starts with "In the full value," in place of the line and the column. | The check runs on the full value. | R-015; C23 |
+| G-G5 | C20 words of serde; I/O error | The words of serde ("expected u8") are sufficient. The pages show their own text for each code. No code reads JSON from a stream: `read_json` takes the bytes, so an I/O error cannot occur. | These texts are for a developer. | R-015; no step |
+| G-G6 | C14 `title` | The rule of C14 is sufficient: the words of the code with a capital letter. There is no table. The requirement row that names a new code defines it. | The title is the same for each occurrence (RFC 9457). | Defaults (error text); no step |
+| G-G7 | C14 `fields[]` | One element is the name of a field, as text. | The present tests agree. | Defaults (error text); no step |
+| G-G8 | C14 reading a `Problem` | `kit::http::Client` (K06) reads it, to log the code and to give it to the caller. C23 adds the read form. A `type` that is not an address of the platform is refused. The client then reports the status only. | K06 cannot change `problem.rs`. | C23, K06 |
+| G-G9 | C21 | `Name` accepts U+2028 and U+2029. Only category Cc is refused. | They are not line breaks in a mail header or in a JSON log line. The committed code stays. | R-016, Edge cases; no step |
+| G-G10 | C12 | A zone with two faults gives the first code in this order: a fault of one value, a field of another kind, an absent `inward` or `door_id`, the points. | Behaviour of 9e605b4. | R-006, R-007; no step |
+| G-G11 | C13 `TrackId` | JSON, topic and database have one text: `<camera_id>_<number>`. The number is signed, 64 bits, decimal. Another text gives `invalid_id`. | A text can be a key in the pages and in a column. Tested. | New R-017; types table; C24 |
+| G-G12 | C13 track number | The number is the time of the first frame of the track in microseconds. If a track of this camera has it, the new track gets the next free higher number. New tracks of one frame get their numbers in the order of `detections[]`. | Two engines read the same message and give the same IDs (D-8). | R-024, D-8; R24 |
+| G-G13 | Found with G-G12 | The event ID is made from the track number: `EventId::for_track(camera, number as an instant)`. | Two persons who come in one frame have the same start time. With the start time they would have one event ID. C08 stays. | D-8, `EventId` row; C25 |
+| G-G14 | C13 fields of `Track` | `Track` is one object in one frame: `{track, box, label, score}`. `zones[]` is in the message only. | The forms are below. | R-017; C24, C17 |
+| G-G15 | C13 path, speed, last full height | `Track` does not have them. The tracker has the start, the last seen time and the last full box. `RuleEngine` has the path and the rule times. R07 computes speed and direction from the path. | `Track` stays small in the message and in the saved chunks. | R-024, R-026; R24, R30, R05, R07 |
+| G-G16 | Found in R24 | A detection continues only a track with the same label. The rules use tracks with the label `person` only. | A car must not continue a person. | R-020; R24, R29 |
+| G-G17 | C19 `Event` | New step C25 defines `Event`, `Trigger`, `EventState` and `PathPoint`. The forms are below. | R30, S24, S27 and R19 use them. | New R-018; C25 |
+| G-G18 | C19 modes | `home`: people of the home are in it and awake. `away`: nobody of the home is in it. `night`: the people of the home are in it and asleep. The mode changes the alert level only (S1-I49 to S1-I51), never the recording of an event. | No document defines them. C19 stays. | `Mode` row of the types table |
+| G-G19 | Z18 `release.yml` | It runs with the first private build: the integrator pushes the tag `build-1` after the chains of build step 1 have landed. | It starts from the tagged commit, so no other branch is necessary. | G-17; no step |
+| G-G20 | Z18 `t3` | Open: see the question to the user. | GitHub starts a schedule and a manual run only for a workflow on the default branch of GitHub. That branch has only `LICENSE`. | T3 in `guardrails.md` |
+
+### Forms that other parts can observe
+
+**`ZoneRef`** (`zone.rs`, C24): `{id, kind, name}`, with the kind and the name at that time. A deleted zone stays readable in an event. Lists are in the order of the ID.
+
+**`Head`** (`track.rs`, C24): `{track, nose, left_eye, right_eye, left_ear, right_ear}`.
+- Each point is `{point {x, y}, score}` in values of the full image, or `null`.
+- `heads[]` has the points, not an angle. The engine computes the angle (R11).
+
+**`Event`** (`event.rs`, C25):
+
+| Field | Form |
+| --- | --- |
+| `id`, `camera_id` | Come from `track` |
+| `track` | Text of `TrackId` |
+| `revision` | Whole number from 1. Rises by 1 at each new trigger and at the close |
+| `start` | Time of the first trigger. The recorder has only 10 s in memory before it (S1-C42) |
+| `end` | `null` while the event is open; then the time of the last frame with the person (R-038) |
+| `triggers[]` | `{kind, at, zone, score, reason}`, in time order, each kind one time, one at least. `zone` is a `ZoneRef`. `score` is the score of the person in the trigger frame |
+| `path[]` | `{at, box}`, 100 points at most, in time order, from the start of the track |
+
+- The state is `closed` when `end` has a value.
+- The reason of the event is the sentences of its triggers with a space between them.
+- Bad parts give `invalid_event`.
+- The feet of a path point are the bottom centre of `box`. When the feet are hidden, `box` has the estimated bottom.
+- Path (start values): a new point after 0.2 s at least. At 100 points, each second point goes and the interval doubles.
+
+**Messages** (`msg.rs`): one JSON object with `schema`, `at`, `device` and the fields of the topic.
+- `schema` is 1. A change that an old reader cannot read gets a new number.
+
+| Message | Step | Fields |
+| --- | --- | --- |
+| `DetectionsMessage` | C16 | `frame_time`; `model` (`ModelId`); `full_frame`; `detections[]`; `heads[]`, empty with no pose model |
+| `TracksMessage` | C17 | `frame_time`; `tracks[] {track, box, label, score, zones[]}`, each zone a `ZoneRef` |
+| `EventMessage` | C17 | `event`, `camera`, `state`, `revision`, `kinds[]`, `start`, `end`, `reason`, `track` |
+
+- The engine sends one tracks message for each detections message, also with an empty list.
+- `tracks[]` has only the tracks that this frame shows (S8-X03). M05 keeps the region of a track for 2 s after its last message (S1-C52, D-9).
+
+**Topics** (`topic.rs`):
+- C15 has all topics except the two of `service/{device}/{service}`. C07 adds these two with a list of the eleven service names.
+- C17 adds the reading of a topic from its text, because the messages do not name the camera, and `TopicFilter`, one value for each row of the table with `+` in place of the ID.
+
+**List answer of the API**: `{"items": [...], "next_cursor": "<text>" or null}`.
+- The cursor of events is `<start_us>_<event_id>`.
+- The order is `start` from the newest, then rising ID.
+
+**Sentences of R-039**:
+
+| Trigger | Sentence |
+| --- | --- |
+| Approach | "Person in the approach area for 2 seconds, moving nearer to the door." |
+| Fence line | "Person crossed the fence line to the inner side." |
+| Yard | "Person in the yard for 1 second, inside the fence." |
+| Peeking, head turned | "Person in the window area for 9 seconds, with the head turned to the window." |
+| Peeking, head not visible | "Person in the window area for 8 seconds, with the head not visible." |
+
+The time is from the entry into the zone to the trigger. 1 gives "1 second"; more than 120 s gives minutes.
+
+**Tables of `0001_base.sql`** (S23). A landed migration never changes (ST-15), so S23 writes the columns for S03, S04, S05, S08 and H14 also.
+
+| Table | Columns |
+| --- | --- |
+| `settings` | `name` key, `value` JSON, `revision` |
+| `devices` | `id` key, `name`, `name_key` unique, `joined_us`, `report` JSON or null, `report_us` or null |
+| `cameras` | `id` key, `name`, `name_key` unique, `settings` JSON with no secret, `password` encrypted text or null, `created_us` |
+| `zones` | `id` key, `camera_id` references `cameras`, `ON DELETE CASCADE`, `name_key`, `position`, `zone` JSON; unique (`camera_id`, `name_key`) |
+| `events` | `id` key, `camera_id`, `track`, `revision`, `start_us`, `end_us` or null, `path` JSON, `saved_us` or null, `mark` or null. Indexes (`start_us`, `id`) and (`camera_id`, `start_us`) |
+| `event_triggers` | `event_id` references `events`, `ON DELETE CASCADE`, `kind`, `at_us`, `zone` JSON, `score`, `reason`; key (`event_id`, `kind`) |
+
+- Types: `TEXT`, `BIGINT`, `DOUBLE PRECISION`. `name_key` is the name in lower case. A zone name is unique for its camera.
+- `events.camera_id` has no foreign key: an event stays after its camera is deleted, and the skeleton saves no camera.
+- `save_event` writes only a higher revision, and never changes `saved_us` or `mark`.
+
+**Frame bus on Linux**:
+- Each header is a length of 4 bytes, big-endian, and then JSON of 64 KiB at most.
+- `seq` is a 64-bit number, `width` and `height` are 32-bit numbers, `regions[]` has boxes, `handle` is the slot number.
+- The writer opens the shared memory with a new name, removes the name at once, and sends the file descriptor with the first header of a camera.
+- The reader sends `{camera, handle}` to free a slot.
+- `rgb24` has 3 bytes for each pixel and no filler bytes.
+
+### Rust interfaces of skeleton
+
+| Item | Form | Step |
+| --- | --- | --- |
+| `Clock` | `system()`, `set(at)`; `now()`, `monotonic()`, `sleep(duration)`; `advance(duration)` for a set clock | K23 |
+| `kit::ids::new_uuid(&Clock)` | UUID version 7; the caller puts it in the ID type | K23 |
+| `Bus` | `local()`; `publish(&Topic, &Message<T>)`; `subscribe(TopicFilter)` gives a `Subscription`; `next()` gives `Received {topic, payload}`; `Received::read()` uses `read_json`. The local bus drops no message | K24, K25 |
+| `Frame` | `{camera, frame_time, width, height, format, regions, full_frame, pixels}`. The writer adds `seq` and `handle` for the header | K26 |
+| `FrameWriter`, `FrameReader` | `bind(path)`, `send(&Frame)`, `dropped()`; `connect(path)`, `next()`. A frame holds its slot until it is dropped | K29 |
+| `ModelArtifact` | `{id, file, family, width, height, outputs[], labels[], score_low}` | A20 |
+| `StreamSource`, `FrameSpec` | `Url(text)` or `File(path)`; `{camera, start, width, height, format}` | A21 |
+| `AdapterReport` | Fields as in `architecture.md`. `measured_dps` is `null` before the first measurement; `formats[]` is `fp32`, `fp16`, `int8` | A32 |
+| `Seen` | `{track, start, full}` in `tracker/mod.rs`. `full` is the box with the estimated bottom; R24 sets it to the box, and R05 computes it. `feet(&Seen)` gives `{point, estimated}` | R24, R03 |
+| `RuleEngine` | `new(camera, zones)`; `update(&DetectionsMessage)` gives `{tracks, hits, events}`. The tracker stage and the rule stage are two functions, so R17 can run the rules on saved tracks. R29 gives `hits`; R30 adds `events` and keeps `hits`, because the test of R29 reads it | R29, R30 |
+| `events.rs` | `save_event`, `find_event`, `open_events`, `list_events(query)` with optional camera, `from`, `to` and cursor, and a limit | S24, S27, S26 |
+| `start(parts)` of a service | Gives a tokio `JoinSet`; the caller stops it. The first step of each service defines all fields of `Parts`, because M11, D17, E14 and E16 cannot change its test `run.rs` | V11, M10, D15, E13, H50 |
+| Fields of `Parts` | All: bus, clock. Motion also: device, registry, `FrameWriter`, cameras with their sources. Detection also: device, registry, `FrameReader`, model. Engine also: device, database, zones. API: database | as above |
+| `CameraStreams` | `{camera, high, low}`, both addresses as `Secret`. V12 gives the go2rtc settings as JSON text in a `Secret` | V12 |
+
+Notes for the tests:
+- In skeleton a track gives one event at most, and no event closes. R12 adds the close.
+- The fixture model has the label list `["person"]`.
+- W33 shows the time, the sentences and the zone names. W14 adds the path and the buttons of R-522.
+- H53 writes `x-permission` with the role viewer.
+
+### Check of the Uses: remaining steps of skeleton
+
+| Missing | Steps that need it | Closed by |
+| --- | --- | --- |
+| `Event`, trigger, path point | R30, S24, S27, C17, H53 | C25 |
+| JSON of `Track`, `TrackId`; the form of `zones[]` and `heads[]` | C16, C17, E14 | C24 |
+| JSON reader for messages | K24 | C23 |
+| Topic from its text; topic filter | K24, E14, E16 | C17 gets `topic.rs` in its Files |
+| Columns of the base tables | S23 | The table above |
+| `FrameWriter`, `FrameReader` in place of `Ring` | M11, D17 | Uses |
+| Clock, registry, zones, source and model types at the first step of a service | V11, M10, D15, E13, H50 | Uses |
+| Sentence for the approach | R30 | Table above |
+| Fields of the types in "Rust interfaces" | K23 to X15 | Table above |
+
+For (a) and (c): each other item has an earlier step that writes its file, and the file is in the Files of that step.
+
+### Check of the Uses: all chains, with a script
+
+The script compares each Uses path with the Files of the earlier steps of its chain and of the chains before it, and with the dependencies of the crate. A writer from `guardrails` does not count, because it made empty modules only. For this reason `chains.sh` did not find B04 and Q10.
+
+| Step | Missing | Correction |
+| --- | --- | --- |
+| B04 | `devices.rs#list_devices`: S05 is not before it | `playback-video` comes after `store-config` |
+| Q10 | `sessions.rs#create_token`: S11 is not before it | `models-jobs` comes after `store-users`; S11 writes `create_token` |
+| D13 | `yw-detection` has no dependency on `yw-rules` | Uses `track.rs`; the service sends face points, not an angle |
+| R21 | `yw-rules` has no dependency on `yw-families` | Uses `crates/types/src/model.rs#Manifest`. `families/manifest.rs` only exports this type again |
+| U07 | `yw-agent` does not call the Apple adapter | This Uses entry goes; After stays |
+| X06 | It starts programs and calls no function | Uses the `main.rs` of the five services |
+
+Found by reading the names of the symbols:
+
+| Step | Missing | Correction |
+| --- | --- | --- |
+| E03 | No step writes `open_events` | S27 writes it |
+| H43 | No step writes `events_of_day` | Uses `list_events` with `from` and `to` |
+| H14 | No step stores the mark of an event | S08 writes `mark_event`; H14 uses it |
+| P01, B03 | No step writes `recording_name` | C05 gets `names.rs` in its Files |
+| R05 | It cannot set the estimated box | Files get `tracker/byte.rs` |
+
+To decide before these chains start:
+- `types`: the fields of the types of C04 to C07, with the same check as here.
+- `engine-live`: E03 needs the last place and the last seen time of an open event. The path in the database ends at the last saved revision.
+- `models-labels`: Q08 reads marks from `EventMessage`, which does not have them.
+
+### Plan rows
+
+| ID | Chain | Step | Reqs | Files | Uses | Refs | Proof |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| C23 | skeleton, after C15 | Read JSON text with the code of each fault | R-015 | `crates/types/src/problem.rs`, `crates/types/tests/read_json.rs` | `crates/types/src/mode.rs#Mode`, `crates/types/src/zone.rs#Zone`, `crates/types/src/detection.rs#Label` | `docs/reference/digest/cards/services-architecture.md` | `cargo test -p yw-types --test read_json --locked` |
+| C24 | skeleton, after C23 | Add the JSON form of tracks with their heads | R-017 | `crates/types/src/track.rs`, `crates/types/src/zone.rs`, `crates/types/tests/track_json.rs` | `crates/types/src/geometry.rs#NormPoint`, `crates/types/src/detection.rs#Score`, `crates/types/src/problem.rs` | `docs/reference/digest/cards/person-tracking.md` | `cargo test -p yw-types --test track_json --locked` |
+| C25 | skeleton, after C24, before C16 | Add the event with its triggers | R-018 | `crates/types/src/event.rs`, `crates/types/tests/event_form.rs` | `crates/types/src/track.rs#TrackId`, `crates/types/src/zone.rs`, `crates/types/src/geometry.rs#NormBox`, `crates/types/src/ids.rs#EventId` | `docs/reference/digest/cards/intrusion-rules.md` | `cargo test -p yw-types --test event_form --locked` |
+
+| Changed row | Change |
+| --- | --- |
+| C16 | Uses: add `crates/types/src/track.rs` |
+| C17 | Files: add `crates/types/src/topic.rs`. Uses: `event.rs` and `zone.rs` in place of `event.rs#EventKind` |
+| K24 | Uses: add `crates/types/src/problem.rs` |
+| M11, D17 | Uses: `unix.rs#FrameWriter`, `unix.rs#FrameReader` in place of `ring.rs#Ring` |
+| V11, H50 | Uses: add `clock.rs#Clock` |
+| M10 | Uses: add `clock.rs#Clock`, `registry.rs#Registry`, `decode.rs#StreamSource`, `unix.rs#FrameWriter` |
+| D15 | Uses: add `clock.rs#Clock`, `registry.rs#Registry`, `infer.rs#ModelArtifact`, `unix.rs#FrameReader` |
+| E13 | Uses: add `clock.rs#Clock`, `zone.rs#Zone` |
+| R03 | Uses: add `crates/rules/src/tracker/mod.rs` |
+| R29 | Uses: add `crates/types/src/msg.rs` |
+| C05, R05, B04, Q10, D13, R21, U07, X06, H43, H14 | As in the two tables of "all chains" |
+
+- C23 to C25 are separate steps, because `STEP_MAX` is 600. A change of `zone.rs` cannot go into C12. No other step changes its place.
+- Sizes, probable and high: C23 380 and 440; C24 450 and 525; C25 540 and 630; C17 505 and 590. C25 is not divided, because its high value is not more than 5% above the limit (G-E16).
+- `chains.sh --check --strict` passes with these changes: 144 chains, 456 steps, critical path 162 (159 before). In this test C24 and C25 had R-024 and R-037 in place of the new R-017 and R-018. The script then finds no Uses file without an earlier writer.
+
+### New and changed requirements
+
+| ID | Requirement or change | Acceptance check |
+| --- | --- | --- |
+| R-015 | G-G1 to G-G5 | With `read_json`, for a mode in a field: `null` gives `missing_field`; `true`, `[]`, `{}` and 7 give `invalid_type`; an empty text gives `unknown_value`; `{"mode":}` and `1e999` give `invalid_json`. `mode` two times gives `invalid_type` with `mode` in `fields[]`. The label `"P"` as the full text gives a `detail` with no line and no column. A `Problem` that is printed and read is equal |
+| R-017 (new) | A track, its ID and its head points must have one JSON form | `018f0000-0000-7000-8000-000000000001_1766000000000000` prints and reads the same; -5 as the number is read; no `_`, no number, and 9223372036854775808 give `invalid_id`. A track prints exactly `track`, `box`, `label`, `score`. A head with only a nose prints the four other points as `null` |
+| R-018 (new) | An event must have its ID and camera from its track, one trigger at least, and each kind one time | No trigger, two triggers `approach`, triggers in the wrong time order, an `end` before a trigger, and 101 path points each give `invalid_event`. An open event prints `"end":null`. Two tracks with the numbers n and n+1 give different event IDs |
+| R-020 | G-G16 | A box with the label `car` at the place of a person gets a new track |
+| R-024 | G-G12, G-G15 | Two persons in one frame at time t get the numbers t and t+1, in the order of `detections[]` |
+| R-039 | Sentences above | Each sentence of the table; 1.5 s gives "1 second" |
+| R-246 | Region of a track stays 2 s | A region is there 1.9 s after the last message with the track, and not after 2.1 s |
+| R-330 | In place of the present text | The event answer has `path[]` and `triggers[]`; each trigger has `kind`, `at`, `zone`, `score` and `reason` |
+| R-006, R-007, R-016 | G-G9, G-G10 | A name with U+2028 is accepted. A fence with no `inward` and one point gives the error for `inward` |
+
+### Tests and measurements
+
+| Subject | Result |
+| --- | --- |
+| G-G1 to G-G4, G-G8 | With the code of 7fc7eef and the new reader, all tests of `yw-types` pass, also those of C20. All cases of R-015 above were tested |
+| R-017, R-018, messages | A prototype prints and reads the three messages. An unknown field is ignored. A bad value in a message gives its own code. An event with 100 path points has 8.8 KB |
+| Base tables | SQLite: an older or an equal revision changes nothing; the list pages have no gap and no repeat at equal times |
+| Frame bus | On a Mac: a file descriptor over a Unix socket gives the same memory after the name is removed |
+
+Not tested: the tables on PostgreSQL, the frame bus on Linux and between containers, and the Rust interfaces of K23 to H50.
+
+### Documents to change
+
+| File | Items |
+| --- | --- |
+| `standards.md` | New ST-67: JSON input is read with `yw_types::problem::read_json`. Enforcement: review, a diff adds `serde_json::from_` outside `problem.rs` and tests |
+| `architecture.md` | Types table (`TrackId`, `EventId`, `Mode`, `Problem`; new `Track`, `Head`, `ZoneRef`, `Event`); messages; list answer; database columns; frame bus; table of Rust interfaces; D-7 and D-8; range of decision IDs |
+| `requirements.md` | Rows above; Defaults (empty input, error text, names); codes of JSON errors with their limits; Edge cases R-006, R-007, R-015 to R-018, R-024, R-039, R-330 |
+| `guardrails.md` | T3 and G-17 |
+| `plan.md` | Rows above; notes on C05, C07, C15 to C25, S08, S11, S23, S26, S27, R24 to R30, M05 and W33; After of two chains; waves |
