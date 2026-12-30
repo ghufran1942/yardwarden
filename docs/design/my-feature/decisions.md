@@ -1642,3 +1642,355 @@ No requirement row is new. The edge row of R-136 and R-137 changes: "size above 
 | `requirements.md` | R-136: the four codes; edge row of R-136 and R-137 |
 | `guardrails.md` | none |
 | `plan.md` | Rows above; notes on K24, K26 to K32 and K03 (G-J14) |
+
+## Revision 11: adapters, tracker and rules of the skeleton (2026-12-30)
+
+The architect made the choices G-K1 to G-K22. D0 to D18, A1 to A46, the rows of `guardrails` and the rows of the committed steps C08 to K30 do not change. No check changes. "Tested" means a prototype on a scratch copy of 78e8e77 on a Mac: Clippy with `-D warnings`, rustfmt, the archtest and trial tests. The prototype was not compiled or run on Linux.
+
+### Decisions
+
+| ID | Closes | Decision | Reason | Documents and steps |
+| --- | --- | --- | --- | --- |
+| G-K1 | A32 families and formats | `ModelFamily` and `NumberFormat` are enums in `crates/types/src/model.rs`. The new step C29 makes them. | `yw-types` needs them for the manifest and the device report, and cannot depend on the adapter crate. Tested. | Rust interfaces; C29, A32, C05, C06 |
+| G-K2 | A32 report | `AdapterReport` has the fields below and no `Serialize`. `measured_dps` is `Option<f64>`; the name gives the unit. C05 defines the message type. | The saved tests of A32 compile and pass with no change. Tested. | `AdapterReport`; A32 |
+| G-K3 | A32 errors | `AdapterError` has four variants with the codes and texts below. | Tested. | `AdapterError`; A32 |
+| G-K4 | A20 `run` | An adapter writes `run_tensor`. `run` is a provided function: an empty group gives an empty list and no model run; an output with a wrong first dimension gives `Failed`. | R-014 then holds for each adapter with one code. Tested with the CPU adapter. | Adapter traits; A20, A27 |
+| G-K5 | A21 `open` | `open` does not wait for the first frame. `next_frame` blocks. After an error or the end, each call gives `Ok(None)`. | A camera that is away must not stop the caller at `open`. Tested. | Adapter traits; A21, A30 |
+| G-K6 | A22 selection | `Registry` keeps the order of adding. The caller takes the first adapter that has the family and the format. The next one is the fall back of D07. The caller adds the CPU last. | R-101 with no vendor name. Tested with the CPU adapter only. | `Registry`; A22, D07 |
+| G-K7 | A23, A24 absent library | `register` adds only what is there and logs a warning for an absent library. | A device without a library must still start. | A23, A24, A27 |
+| G-K8 | A25 load | One library for each process. The path and the environment stay in a static `Mutex`. The same path gives the same environment. Another path after a good load gives `Unavailable`. A failed load can be tried again. | ONNX Runtime permits one environment for each process, and the crate `ort` ignores a second path silently. Tested in one process, also with 8 threads. | A25 |
+| G-K9 | A25 reason of a fault | `Unavailable` has no text. The log has one `warn` line with the path and the reason. | The caller does the same for each reason. | A25 |
+| G-K10 | A27 text of a refused model | `what` is a fixed text. The log has the text of ONNX Runtime. | That text has the full path of the file. | A27 |
+| G-K11 | A28 clock | The speed uses `std::time::Instant`, not `Clock`. This is an exception to the row Clock of Defaults. | No decision depends on it, and the adapter does not depend on `yw-kit`. Tested. | Defaults; A28 |
+| G-K12 | A26 formats | The CPU reports `fp32` only. A step that proves another format adds it. | A report must not promise a format that no test proves. | A26 |
+| G-K13 | A30, A31 times | The time of a frame is `start` plus the time in the stream, and at least 1 microsecond after the last frame. For an address, `start` is the time of `open`, so the times are early by the connect time. X06 measures this, and a decision comes before `livetest-stack`. | FFmpeg gives no wall-clock time. The clip is tested. | A30, A31, X06 |
+| G-K14 | D-10 with R-028 | The time and the fall count from the start of the movement to now: 1.5 s or more, and 0.1 box heights or more. | At 1.5 s this is the text of D-10. A slow person who does not stop gives a late trigger and not none. Tested. | R-028; R27 |
+| G-K15 | R28 stop | A stop is the time with no new nearest distance, from the last nearer frame to the last frame that is not nearer. At 0.5 s or more the 1.5 s start again. A step back counts until the person is nearer than before. | The result then differs by one frame interval at most (R-035). Tested at 5, 15 and 30 frames per second. | R-029; R28 |
+| G-K16 | R26 distance | The distance uses parts of the image width and height, divided by the box height. | No document gives the shape of the image to the rules. This limit is accepted: a distance along x is not equal to one along y. | R26 |
+| G-K17 | R27 types | `Moment` and `Hit` are in `engine.rs`, and R27 makes them. | R27 and R28 need them before R29. Tested. | R27, R29 |
+| G-K18 | K27, ST-37 | The motion service (M11) logs a rise of `dropped()`, once a minute at most, with the count and the reason "the reader is slower than the camera". | A log line for each frame would be a flood. The service has `tracing`. | Frame bus; M11 |
+| G-K19 | K29, K30, ST-37 | The new step K33 logs the other faults of the frame bus. A reader that closes its connection is no fault. | Tested: a bad message and an ignored free give one line each; a normal end gives none. The other frame bus tests pass. | Frame bus; K33 |
+| G-K20 | K30 `dropped()` | The code stays: a frame whose header could not be sent is not counted. K33 changes the text to "frames that the ring replaced or refused". | The committed test expects 0. The log has the fault. | Frame bus; K33 |
+| G-K21 | K28, K29, K31, K32 | The present code is the rule, see "Frame bus" below. | Nothing speaks against it. | Frame bus |
+| G-K22 | K14, U02 | Notes at the two chains, see "Notes of later chains". | No step before these chains needs them. | `plan.md`; K14, U02 |
+
+### Forms
+
+**C29, `crates/types/src/model.rs`**
+
+| Item | Form |
+| --- | --- |
+| `ModelFamily` | Enum `Yolo26`, `Rfdetr`, `Yolox`; JSON `yolo26`, `rfdetr`, `yolox` |
+| `NumberFormat` | Enum `Fp32`, `Fp16`, `Int8`; JSON `fp32`, `fp16`, `int8` |
+| Traits of both | `Clone`, `Copy`, `Debug`, `PartialEq`, `Eq`, `PartialOrd`, `Ord`, `Hash`, `Serialize`, `Deserialize`, `ToSchema` |
+
+C06 adds the families of the other models. C05 and C07: a family that an old program does not know must not make it refuse the full report.
+
+**A32, `report.rs`**
+
+`AdapterReport`: `{id: String, device: String, free_memory_bytes: u64, families: Vec<ModelFamily>, formats: Vec<NumberFormat>, measured_dps: Option<f64>, can_train: bool, experimental: bool, shares_frames: bool}`. Public fields, no constructor. `Clone`, `Debug`, `PartialEq`.
+
+`AdapterError`: `Clone`, `Debug`, `PartialEq`, `Eq`, `thiserror::Error`, and `code(&self) -> &'static str`.
+
+| Variant | Code | Text |
+| --- | --- | --- |
+| `Unavailable` | `unavailable` | "unavailable: the device, its library or its program is not there" |
+| `Unsupported { what: String }` | `unsupported` | "unsupported: {what}". A repeat gives the same error |
+| `OutOfMemory` | `out_of_memory` | "out_of_memory: the device has too little free memory" |
+| `Failed { detail: String }` | `failed` | "failed: {detail}". `detail` has no address and no content of a file |
+
+**A20, `infer.rs`**
+
+| Item | Form |
+| --- | --- |
+| `ModelArtifact` | `{id: ModelId, file: PathBuf, family: ModelFamily, width: u32, height: u32, outputs: Vec<String>, labels: Vec<Label>, score_low: Score}`. Public fields. `Clone`, `Debug`, `PartialEq` |
+| `TensorBatch::new(&[Tensor]) -> Result<Self, AdapterError>` | Images of the shape (C, H, W). Another number of dimensions, or unequal shapes: `Unsupported`. No image: the shape (0) |
+| `len()`, `is_empty()`, `tensor() -> &Tensor` | The number of images; no image; the tensor (N, C, H, W) |
+| `From<TensorError> for AdapterError` | `Failed` with the text of the error |
+| `InferenceAdapter` | `report(&self) -> AdapterReport`; `load(&self, &ModelArtifact) -> Result<Box<dyn LoadedModel>, AdapterError>` |
+| `LoadedModel` | `run_tensor(&mut self, images: &Tensor) -> Result<Vec<Tensor>, AdapterError>`, which each adapter writes; `run(&mut self, &TensorBatch) -> Result<Vec<Tensor>, AdapterError>`, provided (G-K4) |
+
+**A21, `decode.rs`**
+
+| Item | Form |
+| --- | --- |
+| `StreamSource` | `Url(Secret<String>)`, `File(PathBuf)`. `Clone`, `Debug`. `Debug` does not show the address |
+| `FrameSpec` | `{camera: CameraId, start: Instant, width: u32, height: u32, format: PixelFormat}`. `Clone`, `Copy`, `Debug`, `PartialEq`, `Eq` |
+| `DecodeAdapter` | `report(&self)`; `open(&self, &StreamSource, &FrameSpec) -> Result<Box<dyn FrameSource>, AdapterError>` (G-K5) |
+| `FrameSource` | `next_frame(&mut self) -> Result<Option<Frame>, AdapterError>`. `Ok(None)`: the end |
+
+`Box<dyn LoadedModel>` and `Box<dyn FrameSource>` have no `Debug`. A test uses `.err()` or `.ok()` before `unwrap()`.
+
+**A22, `registry.rs`**: `Registry` has `Default`.
+
+| Function | Result |
+| --- | --- |
+| `add_inference(&mut self, Arc<dyn InferenceAdapter>)`, `add_decode(&mut self, Arc<dyn DecodeAdapter>)` | Adds at the end |
+| `inference(&self, ModelFamily, NumberFormat) -> impl Iterator<Item = &Arc<dyn InferenceAdapter>>` | Each adapter whose report has both, in the order of adding. It reads the reports at each call, so a service calls it at a load, not for each frame |
+| `decoders(&self) -> impl Iterator<Item = &Arc<dyn DecodeAdapter>>` | Each decoder, in the order of adding |
+
+**A23, A24**: `pub fn register(registry: &mut Registry)` in `lib.rs`. It calls `infer::register` and `decode::register`, which are `pub(crate)` and empty at first. The test adds a fake adapter, calls `register`, and asserts that the fake one is still the first. It must not assert an empty registry, because A27 and A30 fill it.
+
+**A25, `sys.rs`**
+
+| Function | Result |
+| --- | --- |
+| `default_library() -> PathBuf` | `ORT_DYLIB_PATH`; if it is empty or absent, `libonnxruntime.so` or `libonnxruntime.dylib` |
+| `load(library: &Path) -> Result<ort::environment::Environment, AdapterError>` | G-K8, G-K9. An absent file and a file that is not a library give `Unavailable`. Telemetry is off. No other call of `ort` comes before a good load, because it panics |
+
+The test cases are: an absent path, a file that is not a library, the good path, a bad path after the good one, the good path again. They have the same result in each order. An absent program of `ci/tools.lock` fails the test (ST-59).
+
+**A26, `report.rs` and `sys.rs`**
+
+| Function | Result |
+| --- | --- |
+| `report(measured_dps: Option<f64>) -> AdapterReport` | `id` "cpu"; `device` "<processor type> CPU", for example "aarch64 CPU"; the three families; `[Fp32]`; `can_train` false; `experimental` true; `shares_frames` false |
+| `sys::free_memory() -> u64` | Linux: `MemAvailable` of `/proc/meminfo`, times 1024. Mac: free, inactive and speculative pages of `/usr/bin/vm_stat`, times the page size. 0 when the system does not tell it. The two readers of text are private and have tests in `sys.rs` |
+
+The decode adapter uses `report(None)`.
+
+**A27, `infer.rs`**
+
+| Case | Result |
+| --- | --- |
+| `CpuInference::new(library: &Path) -> Result<Self, AdapterError>` | As `sys::load` |
+| `load`, threads | The number of cores minus 1, at least 1 (R-273) |
+| `load`, absent file | `Failed`, "the model file is not there" |
+| `load`, damaged file | `Unsupported`, "the file is not a model that ONNX Runtime can use" |
+| `load`, more than one input, or an input or named output that is absent or not `fp32` | `Unsupported` |
+| Too little memory in `load` or `run` | `OutOfMemory`. ONNX Runtime has no code for it; the adapter looks for the texts "bad_alloc" and "Failed to allocate memory". No test |
+| `run`, a shape that the model refuses | `Failed` |
+| Outputs | By name, in the order of `artifact.outputs` |
+
+The fixture model `two_outputs.onnx` (224 bytes) has the input `images` (n, 3, h, w) and the outputs `mean` (n) and `double` (n, 3, h, w). A test asks for `["double", "mean"]` and gets this order.
+
+**A28**: `report::speed(images: usize, time: Duration) -> Option<f64>`; `None` for a time of 0; 10 images in 100 ms give 100. `CpuInference::report()` has the speed of the last run of all its models. An empty group does not change it.
+
+**A29**: `bright_block.onnx` (1118 bytes) has one output `output` (n, 300, 6). Row 0 is `[left, top, right, bottom, 0.9, 0]` in pixels of the model input, around all pixels whose three channels are above 0.7. With no such pixel its score is 0. The other rows are 0. Both models use opset 17 and IR version 8. A `README.md` in `tests/fixtures/models/` gives the recipe; the generator itself is not in the repository.
+
+**A33, `decode.rs`**: `arguments(source: &StreamSource, spec: &FrameSpec) -> Result<Vec<OsString>, AdapterError>`. It starts no program. No log shows its result, because an address can have a password.
+
+| Part | Arguments |
+| --- | --- |
+| Start | `-nostdin -hide_banner -nostats` |
+| Address only | `-rtsp_transport tcp -timeout 5000000` (microseconds, start value) |
+| Input | `-i <address>` or `-i file:<path>` |
+| Image | `-map 0:v:0 -vf scale=<w>:<h>,settb=AVTB,showinfo=checksum=0 -fps_mode passthrough` |
+| Output | `-pix_fmt rgb24` or `nv12`, then `-f rawvideo pipe:1` |
+
+An address that does not start with `rtsp://` and the format `Device` give `Unsupported`. The image is stretched to the size, so values from 0 to 1 stay correct.
+
+**A30, `decode.rs`**
+
+| Case | Result |
+| --- | --- |
+| `CpuDecode::new(ffmpeg: PathBuf)` | `const`. `register` uses the name `ffmpeg`, which the system looks for in `PATH` |
+| `open`, absent program | `Unavailable` |
+| `open`, a size or format that `PixelFormat::bytes` refuses | `Unsupported` |
+| End with exit status 0 and no part of a frame | `Ok(None)` |
+| Another exit status, or a part of a frame | `Failed`, "FFmpeg stopped with <status>". Never the text of FFmpeg (ST-30). An absent clip gives this at `next_frame`, not at `open` |
+| Drop | Stops FFmpeg and waits for its end |
+
+- A thread reads the log of FFmpeg to its end. If nobody reads it, FFmpeg stops.
+- The frame has `full_frame` true and an empty `regions`.
+- In A30 the time of a frame is `start`. The test of A30 must not assert a time.
+- Fixture clip: `tests/fixtures/clips/block.mp4`, 3182 bytes, 320 x 180, 10 frames per second, 30 frames, H.264. A white block of 32 x 64 moves to the right by 6 pixels in each frame. It was made with `ffmpeg -f lavfi -i "color=black:s=320x180:r=10:d=3" -f lavfi -i "color=white:s=32x64:r=10:d=3" -filter_complex "[0][1]overlay=x='20+n*6':y=60:shortest=1" -frames:v 30 -c:v libx264 -bf 2 -pix_fmt yuv420p block.mp4`.
+
+**A31, `decode.rs`**: the time in the stream comes from the text `pts:` of each `showinfo` line, in microseconds. A frame with no time (`NOPTS`), or with a time that is not later, gets the last time plus 1 microsecond. No frame is dropped. With `start` 5 the clip gives 5, 100005, 200005 and so on. The computation is a private pure function with its test in `decode.rs`: for `start` 1000, the times 0, 0, none, 40000, -5, 80000 give 1000, 1001, 1002, 41000, 41001, 81000.
+
+**F01, `letterbox.rs`**
+
+| Item | Form |
+| --- | --- |
+| `ImageSize`, `Pads` | `{width: u32, height: u32}`; `{left, top, right, bottom: u32}`. `Copy` |
+| `Letterbox::new(image: ImageSize, input: ImageSize) -> Result<Self, LetterboxError>` | A side of 0 or above 7680: `OutOfRange`. A small image is made larger. `Copy` |
+| `scale(self) -> f64`, `pads(self) -> Pads` | An odd rest gives 1 pixel more at the right and below |
+| `input(self, rgb24: &[u8]) -> Result<Tensor, LetterboxError>` | (3, H, W), values from 0 to 1, bilinear; the filled part is 114/255 (start value). A wrong number of bytes: `InvalidPixels` |
+| `to_image(self, [f32; 4]) -> Option<NormBox>` | Pixels of the model input to a box of the image, cut at its edges. `None`: no area is left, or a value is not finite |
+| `LetterboxError` | `OutOfRange`: `out_of_range`, "out_of_range: each side must have from 1 to 7680 pixels". `InvalidPixels`: `invalid_pixels`, "invalid_pixels: the number of bytes must be width x height x 3". `code(self)` |
+
+**F02, `yolo26.rs`**: `decode(output: &Tensor, images: &[Letterbox], labels: &[Label], score_low: Score) -> Result<Vec<Decoded>, DecodeError>`, with one `Decoded {detections: Vec<Detection>, removed: u32}` for each image.
+
+| Case | Result |
+| --- | --- |
+| The shape is not (number of `images`, 0 to 300, 6) | `UnsupportedLayout`, code `unsupported_layout`, "unsupported_layout: the shape of the output does not agree with the layout" |
+| Order of a row | As A29. A test image confirms it at import (D-20) |
+| A score below `score_low` | Removed, not counted. `score_low` itself is kept |
+| NaN; a score above 1; a class that is not whole or not in `labels`; no area in the image | Removed and counted |
+| Order | From the highest score; equal scores keep the order of the rows |
+
+**R22, `tracker/kalman.rs`**: `Motion::new(at: Instant, bounds: NormBox)`; `predict(&self, at: Instant) -> Option<NormBox>`; `update(&mut self, at: Instant, bounds: NormBox)`. Four filters with constant speed: centre x, centre y, width, height. `predict` changes nothing. It cuts the box at the image edges and gives `None` when no area is left. An earlier time counts as the last time. Start values, in box heights: place error 0.05; speed error of a new track 2.0 for each second; change of the speed 0.5 for each second. Test: at 0.1 image widths per second, with frames each 67 ms and each 200 ms, the prediction is correct within 0.005 after 6 frames.
+
+**R23, `tracker/assign.rs`**
+
+| Function | Result |
+| --- | --- |
+| `overlap(NormBox, NormBox) -> f64` | The IoU, from 0 to 1 |
+| `assign(overlaps: &[Vec<f64>], lowest: f64) -> Vec<Option<usize>>` | One row for each track, from the oldest; one value for each detection. The largest sum of overlaps (S8-R09, Hungarian algorithm). A value below `lowest` is no match; `lowest` itself is one. Equal solutions: the older track gets the match. No row: an empty list |
+
+`assign` needs `#[expect(clippy::indexing_slicing, reason = "...")]`. The prototype agrees with a search of all orders for 300 matrices.
+
+**R31, `tracker/mod.rs`**: `Seen {track: Track, start: Instant, full: NormBox}`, public fields, `Clone`, `Debug`, `PartialEq`. `Numbers::new(CameraId)`; `give(&mut self, at: Instant) -> TrackId`: the time in microseconds, or the last number plus 1 when that is higher. The times 5, 5, 6, 20 give 5, 6, 7, 20.
+
+**R24, R25, `tracker/byte.rs`**: `Tracker::new(CameraId)`; `update(&mut self, at: Instant, &[Detection]) -> Option<Vec<Seen>>`.
+
+- `None`: the frame is not later than the last one and is ignored.
+- The result has only the tracks that this frame shows, from the oldest to the newest.
+- A detection matches only a track with the same label. The caller of `assign` gives 0 for another label.
+- A track with no match for more than 2 s is removed. Exactly 2 s: it stays.
+- R24 uses only scores above 0.6. R25 adds a second round with 0.1 to 0.6 for the tracks that are left.
+- The tests of R24 must not assert the result of a low score, because R25 changes it.
+- A test of a new ID after 2 s uses a place that is more than 1 box height away, because R06 later finds a near person again (R-023).
+
+**R03, `feet.rs` and `zones.rs`**: `feet(&Seen) -> Option<Feet>` with `Feet {point: NormPoint, estimated: bool}`; `None` cannot occur for a valid box. `estimated` is true when `full` is not the box of the track. `zones_at(NormPoint, &[Zone]) -> Vec<&Zone>` is in the order of the IDs; an edge is inside, with a tolerance of 1e-6; a fence is never in the list. R03 also writes the `pub(crate)` function `distance(NormPoint, &Zone) -> f64`, which `zones_at` and R26 use.
+
+**R26, `approach.rs`**: `door_distance(feet: NormPoint, height: f64, door: &Zone) -> f64`: 0 in the door area, else the distance to its nearest edge divided by `height`, the box height above 0.
+
+**R27, R28, `engine.rs` and `approach.rs`**
+
+| Item | Form |
+| --- | --- |
+| `Moment<'a>` | `{at: Instant, seen: &'a Seen, feet: Feet, head: Option<&'a Head>, zones: &'a [Zone]}`, public fields. `height(&self) -> f64` |
+| `Hit` | `{track: TrackId, kind: EventKind, entry: Instant, at: Instant, zone: ZoneRef, score: Score}`, public fields. `entry` is the entry into the zone |
+| `Approach` | `Default`. `update(&mut self, &Moment) -> Option<Hit>`: `Some` in each frame in which the rule is true. The state is for one person |
+
+- Of two approach areas at the feet, the one with the nearest door counts. A change of the area, or no area, starts again.
+- R27: each frame that is not nearer starts the 1.5 s again. R28 permits a stop below 0.5 s (G-K15). The tests of R27 must not assert a stop.
+- A path of 0.1 image heights per second with a box height of 0.3 gives a hit at 1.6, 1.533 and 1.5 s with 5, 15 and 30 frames per second. With a stop of 0.4 s the times are the same. With a stop of 0.6 s from 0.8 s they are 3.0, 2.933 and 2.9 s.
+
+**R29, R30, `engine.rs`**
+
+| Item | Form |
+| --- | --- |
+| `RuleEngine::new(camera: CameraId, zones: Vec<Zone>)` | Zones of another camera are not used |
+| `update(&mut self, &DetectionsMessage) -> Option<Update>` | `None` as in `Tracker::update` |
+| `apply(&mut self, at: Instant, &[Seen], &[Head]) -> Update` | The rule stage. R17 calls it with saved tracks |
+| `Update` | `{tracks: Vec<ZonedTrack>, hits: Vec<Hit>}`; R30 adds `events: Vec<Event>`. Public fields, `Default` |
+| `Fence`, `Peek` | `Default`, with the same `update` as `Approach`; they give `None` until their chains. No `#[expect]` is needed |
+
+- `tracks` has each label. Only the label `person` goes to the rules. Each kind gives one hit for each track (D-7).
+- The state of a person goes 30 s after the last frame.
+- An event of R30 has revision 1, no end, one trigger, and the path up to now. A point of the path comes each 0.2 s (start value). At 100 points every second point goes, and the time between points doubles.
+- `reason::approach(Seconds) -> String` has the time from `entry` to `at`, rounded down as in R-039. A person who stands in the area for 26 s and then approaches gives "27 seconds".
+
+### Frame bus (G-K18 to G-K21)
+
+K33, one `warn` line for each fault, with the code and never with the content of a message:
+
+| Fault | Line |
+| --- | --- |
+| A connection ends with an error, but not because the reader closed it | One line |
+| A reader cannot connect | One line for a row of errors, until a reader connects |
+| A `free` for a slot that the reader does not hold | One line; the connection stays open |
+
+The present code is the rule for these cases:
+
+| Step | Rule |
+| --- | --- |
+| K28 | No test fills the shared memory. The limit is accepted; the result was seen one time in Docker |
+| K29 | `send` refuses a header above 65,536 bytes with `header_too_large` before the frame gets a slot. A handle above 2, or a header with no file descriptor, gives `io_error` at the reader. After an error of accept, the writer tries again at the next `send` |
+| K31 | A length of 0 is not part of the interface. No test uses it |
+| K32 | `write_message` gives `Io` for a value with no JSON form. After `HeaderTooLarge` or `Refused` the bytes stay, and the caller closes the connection |
+
+### New and changed requirements
+
+No row is new.
+
+| Row | Change |
+| --- | --- |
+| R-028 | Source: add G-K14. Check: add "a slower path gives its trigger when the fall reaches 0.1 box heights" |
+| R-029 | Source: add G-K15. Check: add "exactly 0.5 s starts again" |
+| R-080, edge row | "a small image is made larger; a wrong number of bytes: `invalid_pixels`" |
+| R-100 | Source: add G-K2, G-K3. The codes `unavailable`, `unsupported`, `out_of_memory` and `failed` are defined here (G-G6) |
+| R-103 | Source: add G-K8, G-K10. Check: add "an absent library gives `Unavailable`, and a second call with the good path works" |
+| R-104 | Check: add "an absent program gives `Unavailable`; an absent clip gives `Failed`, and then `Ok(None)`" |
+| R-105 | Source: add G-K13. Check: add "a frame with no time, or an equal time, gets the last time plus 1 microsecond" |
+| R-136 | Source: add G-K19. Check: add "a bad message of a reader gives one log line with the code and without its content" |
+| Defaults, Clock | Exception: the speed of a model run in an adapter (G-K11) |
+
+### Plan rows
+
+New rows in `skeleton`: K33 directly after K30, then C29, then A32.
+
+```
+| K33 | skeleton | Log the faults of the frame bus | R-136 | crates/framebus/src/unix.rs, crates/framebus/src/ring.rs, crates/framebus/Cargo.toml, Cargo.lock, crates/framebus/tests/faults_log.rs | crates/framebus/src/frame.rs#FrameError | docs/reference/digest/cards/video-to-alert-pipeline.md | `cargo test -p yw-framebus --test faults_log --locked` |
+| C29 | skeleton | Add the names of the model families with the number formats | R-100 | crates/types/src/model.rs, crates/types/tests/model_names.rs | - | docs/reference/digest/cards/hardware-adapters.md | `cargo test -p yw-types --test model_names --locked` |
+```
+
+`crates/framebus/Cargo.toml` gets `tracing = "0.1"` and, for tests, `tracing-subscriber = "0.3"`. Both are in `Cargo.lock` already. `cargo deny check licenses bans sources` passes. In `ring.rs` only the text of `dropped()` changes.
+
+"Add" keeps the present list. A name with no path is in the file named before it.
+
+| Row | Change |
+| --- | --- |
+| A32 | Uses: `crates/types/src/model.rs#ModelFamily`, `#NumberFormat` in place of `-` |
+| A20 | Uses: add `crates/types/src/model.rs#ModelFamily`, `crates/types/src/tensor.rs#TensorError`, `crates/types/src/ids.rs#ModelId`, `crates/types/src/detection.rs#Label`, `#Score` |
+| A21 | Uses: add `crates/framebus/src/frame.rs#PixelFormat`, `crates/adapter-api/src/report.rs#AdapterError`, `crates/types/src/secret.rs#Secret`, `crates/types/src/ids.rs#CameraId`, `crates/types/src/time.rs#Instant`. Files stay; `Cargo.toml` gets `yw-framebus.workspace = true` |
+| A22, A26 | Uses: add `crates/types/src/model.rs#ModelFamily`, `#NumberFormat` |
+| A23, A24 | Uses: add `crates/adapter-api/src/infer.rs#InferenceAdapter` |
+| A27 | Uses: add `crates/adapter-api/src/infer.rs#ModelArtifact`, `crates/adapters/cpu/src/sys.rs#load`, `crates/adapters/cpu/src/report.rs#report` |
+| A28 | Uses: add `crates/adapter-api/src/infer.rs#InferenceAdapter` |
+| A29 | Uses: add `crates/adapter-api/src/infer.rs#ModelArtifact` |
+| A33 | Uses: add `crates/framebus/src/frame.rs#PixelFormat` |
+| A30 | Uses: add `crates/framebus/src/frame.rs#PixelFormat`, `crates/adapters/cpu/src/report.rs#report` |
+| A31 | Reqs: `R-104, R-105` |
+| F02 | Uses: add `crates/types/src/detection.rs#Score`, `crates/types/src/tensor.rs#Tensor` |
+| R31 | Uses: add `crates/types/src/track.rs#Track`, `crates/types/src/ids.rs#CameraId` |
+| R24 | Uses: `crates/rules/src/tracker/kalman.rs#Motion` in place of the file; add `crates/rules/src/tracker/assign.rs#overlap` |
+| R03 | Uses: `crates/rules/src/tracker/mod.rs#Seen` in place of the file |
+| R26 | Uses: `crates/rules/src/zones.rs`, `crates/types/src/geometry.rs#NormPoint` in place of `crates/rules/src/feet.rs#feet` |
+| R27 | Files: add `crates/rules/src/engine.rs`. Uses: add `crates/rules/src/feet.rs#Feet`, `crates/rules/src/tracker/mod.rs#Seen`, `crates/types/src/track.rs#Head`, `crates/types/src/zone.rs#ZoneRef`, `crates/types/src/event.rs#EventKind` |
+| R28 | Uses: `crates/rules/src/engine.rs#Moment`, `crates/rules/src/tracker/mod.rs#Seen` in place of the present list |
+| R29 | Uses: add `crates/rules/src/feet.rs#feet`, `crates/rules/src/zones.rs#zones_at`, `crates/types/src/msg.rs#ZonedTrack` |
+| R30 | Uses: add `crates/types/src/event.rs#Trigger`, `#PathPoint` |
+
+- The rows of A25, F01, R22, R23 and R25 do not change.
+- `chains.sh --check --strict` passes with these rows: 144 chains, 469 steps, 90 in `skeleton`.
+- Lints: the prototype of each form passes Clippy and the archtest. The casts are in small private functions with `#[expect]` (G-I14). No function has a `bool` argument (G-I8). `Option<Option<T>>` is refused by Clippy.
+
+Sizes: lines of the prototype for each step, without tests. The division of a file between its steps is an estimate. No step needs a division.
+
+| Step | Lines | Step | Lines | Step | Lines |
+| --- | --- | --- | --- | --- | --- |
+| C29 | 31 | A28 | 20 | R31 | 48 |
+| A32 | 61 | A33 | 50 | R24 | 125 |
+| A20 | 116 | A30 | 140 | R25 | 10 |
+| A21 | 52 | A31 | 50 | R03 | 70 |
+| A22 | 42 | F01 | 196 | R26 | 10 |
+| A25 | 50 | F02 | 94 | R27 | 130 |
+| A26 | 75 | R22 | 140 | R28 | 10 |
+| A27 | 135 | R23 | 101 | R29 | 150 |
+| K33 | 30 | A23, A24 | 10 for each crate | R30 | 90 |
+
+F01 is the largest one: up to 400 lines of tests keep it below `STEP_MAX` (600).
+
+### Notes of later chains
+
+| Chain | Note |
+| --- | --- |
+| `framebus-tcp` (K14) | The messages `next` and `free` are the same. The pixels follow the header on the connection, in place of the file descriptor; their number comes from `PixelFormat::bytes`. The slot is held until the last copy of the pixels is dropped, so the tests of R-137 are the same. Not tested |
+| `deploy-compose` (U02) | The motion container gets `shm_size: 2gb` (start value). 128 cameras at 1280 x 720 need about 1.06 GB. It is a limit, not a reservation |
+| `livetest-stack` (X06) | Decide before the chain starts how the times of a live stream get the connect time (G-K13) |
+| `detection-models` (D07) | The fall back is the next adapter of `Registry::inference` |
+
+### Not tested
+
+- Each form on Linux: the load of the `.so`, `/proc/meminfo`, FFmpeg.
+- A real RTSP stream. FFmpeg accepted the arguments, and a refused connection gave `Failed` without the address in the text.
+- `OutOfMemory`, a full shared memory, and the log line after an error of accept.
+- The fixed text of G-K10. The prototype gave the text of ONNX Runtime.
+- `Registry` with two fake adapters, and the `register` functions of the eight other adapters.
+- The log of M11.
+- The start values of R22 with the video of a real camera.
+
+The parts were tested together one time: the clip, the scaling to 160 x 160, `bright_block.onnx` and the decoder gave one correct box for each of the 30 frames.
+
+### Documents to change
+
+| File | Change |
+| --- | --- |
+| `standards.md` | No change |
+| `architecture.md` | "Frame bus": G-K18 to G-K21. "Adapter traits": the code block with `run_tensor`, the text of `TensorBatch`, `AdapterReport`, `AdapterError` and `Registry`. "Rust interfaces of `skeleton`": the forms of C29, A20 to A33, F01, F02, R22 to R31 and R03; the row `StreamSource` has `Url(Secret<String>)`; the row `RuleEngine` has `apply`; the row `Seen` names R31. D-10: add "counted from the start of the movement (G-K14)" |
+| `requirements.md` | The rows of "New and changed requirements" |
+| `guardrails.md` | No change |
+| `plan.md` | The two new rows, the changed rows, the notes for testers of the forms above, the notes of later chains, and the output of `chains.sh` under Waves |
