@@ -1,6 +1,6 @@
 # Architecture: my-feature
 
-`D-n` is a design decision of this file. `D0` to `D17`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20` and `G-F1` to `G-F11` are entries of `decisions.md`.
+`D-n` is a design decision of this file. `D0` to `D17`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20`, `G-F1` to `G-F11` and `G-G1` to `G-G20` are entries of `decisions.md`.
 "Start value" has the meaning that `decisions.md` gives it.
 
 ## Scope
@@ -12,7 +12,7 @@ Yardwarden version 1.0: eleven services, nine hardware adapters, web pages, a tr
 | Digest items | What they determine |
 | --- | --- |
 | S1 (all items) | Scope, services, rules, values, build order |
-| S8-F01, S8-C05, S8-C06, S8-R03, S8-R04, S8-R09, S8-R11, S8-X02 | Track matching |
+| S8-F01, S8-C05, S8-C06, S8-R03, S8-R04, S8-R09, S8-R11, S8-X02, S8-X03 | Track matching; a tracks message has only the tracks that its frame shows |
 | S13-I09, S13-I10, S13-C09, S13-I26, S13-R02, S13-X05 | YOLO26 output decoding |
 | S12-R30, S12-X06, S12-R44 | Speed and accuracy measured on the same model file |
 | S11-F06, S11-F15, S11-F16, S11-R01, S11-R22 | Camera check measures |
@@ -111,8 +111,10 @@ No interface exists before this design, so no caller observes a present behaviou
 | Type | Shape |
 | --- | --- |
 | `CameraId`, `DeviceId`, `UserId`, `ZoneId`, `ModelId`, `JobId` | UUID. `kit::ids` makes version 7. Input: each text form of `uuid` 1.30.0, with any version. Output: lower case with hyphens. Code compares IDs as values, never as text; a path and a topic have the printed form (G-E5). All are in `ids.rs` |
-| `EventId` | UUID version 8 from the first 16 bytes of SHA-256 of `camera_id|person_track_start_us` (D-8) |
-| `TrackId` | `camera_id` plus a 64-bit number that starts at the track start time in microseconds |
+| `EventId` | UUID version 8 from the first 16 bytes of SHA-256 of `camera_id|track_number`. `EventId::for_track(camera, number as an instant)` makes it (D-8, G-G13) |
+| `TrackId` | Camera and number. The number is signed, 64 bits. JSON, topics and the database have one text: `<camera_id>_<number>`, with the number in decimal form. Another text gives `invalid_id` (G-G11). D-8 gives the value of the number |
+| `Track` | One object in one frame: `{track, box, label, score}`, with `track` as the text of `TrackId`. It has no path, no speed and no zones. The tracker has the start, the last seen time and the last full box. `RuleEngine` has the path and the rule times (G-G14, G-G15) |
+| `Head` | `{track, nose, left_eye, right_eye, left_ear, right_ear}`. Each point is `{point {x, y}, score}` in values of the full image, or `null`. In `track.rs` |
 | `Instant` | Signed 64-bit UTC microseconds. JSON: integer. `since(self, earlier) -> Option<Seconds>`; `None` when `earlier` is later |
 | `Seconds` | Finite number, 0 or more, with fractions. `try_from(f64)`, read with `get()` |
 | `Millis` | `Millis(pub u64)`, no check |
@@ -127,17 +129,37 @@ No interface exists before this design, so no caller observes a present behaviou
 | `Detection` | `{label, score, box}` (S1-I32) |
 | `Tensor` | `f32` values and a shape, row-major. The product of the shape is the number of values: a dimension of 0 has no values, an empty shape is one value. NaN and infinite values are permitted; the decoder removes the row, and a vector with such a value is refused (G-E8) |
 | `Zone` | `{id, camera_id, kind, name, points[], inward?, facing_deg?, door_id?}`; `kind` = `door`, `approach`, `yard`, `window`, `fence`, `mask` (A23). `name` is a `Name`. `inward`, for `fence` only: `left` or `right`, the side of a person who goes along the line in the image from the first point to the last; for a line from left to right, `right` is below the line (G-F1). `facing_deg`, for `window` only: 32-bit float, 0 or more and less than 360 (D-11, G-F5). `door_id`, for `approach` only. A field that the kind does not use is refused, and `null` counts as absent (G-F5). One value holds one zone, so the API checks `door_id` against the set (G-F11) |
-| `Mode` | `home`, `away`, `night` |
+| `ZoneRef` | `{id, kind, name}`, with the kind and the name at that time, so a deleted zone stays readable in an event. Lists are in the order of the ID. In `zone.rs` |
+| `Mode` | `home`: people of the home are in it and awake. `away`: nobody of the home is in it. `night`: the people of the home are in it and asleep. The mode changes only the alert level (S1-I49 to S1-I51), never the recording of an event (G-G18) |
 | `EventKind` | `approach`, `fence_crossing`, `peeking` |
+| `Event`, `Trigger`, `EventState`, `PathPoint` | The table "Event" below. In `event.rs` (G-G17) |
 | `Level` | `record_only` < `notify` < `urgent` |
-| `Problem` | RFC 9457 object plus `fields[]`. One function gives the code of a `serde_json` error, by the Defaults of `requirements.md` (G-E4) |
+| `Problem` | RFC 9457 object plus `fields[]`. `read_json(input)` reads all JSON input from bytes and gives the code of each fault, by "Codes of JSON errors" in `requirements.md` (G-E4, G-G1). It looks at the input when the `serde_json` error does not show the difference. A `Problem` is also read from JSON; a `type` that is not an address of the platform is refused (G-G8) |
 | `Secret<T>` | `Debug`, `Display` and JSON give `[redacted]`. JSON is read but not written, so a value that is stored as JSON is lost (ST-29) |
 
 The text of each value error of `yw-types` that has a `Problem` code starts with `<code>: `. The errors of `Tensor`, `Secret` and the ID text have no code in their text. `six_decimals` in `geometry.rs` is the only rule for 6 decimals; `Score` and `Percent` use it.
 
+`Event`:
+
+| Field | Form |
+| --- | --- |
+| `id`, `camera_id` | Come from `track` |
+| `track` | Text of `TrackId` |
+| `revision` | Whole number from 1. Rises by 1 at each new trigger and at the close |
+| `start` | Time of the first trigger. The recorder has only 10 s in memory before it (S1-C42) |
+| `end` | `null` while the event is open; then the time of the last frame with the person (R-038) |
+| `triggers[]` | `{kind, at, zone, score, reason}`, in time order, each kind one time, one at least. `zone` is a `ZoneRef`. `score` is the score of the person in the trigger frame |
+| `path[]` | `{at, box}`, 100 points at most, in time order, from the start of the track |
+
+- The state is `closed` when `end` has a value, else `open`.
+- The reason of the event is the sentences of its triggers with a space between them.
+- Bad parts give `invalid_event`.
+- The feet of a path point are the bottom centre of `box`. When the feet are hidden, `box` has the estimated bottom.
+- Path (start values): a new point after 0.2 s at least. At 100 points, each second point goes and the interval doubles.
+
 ### Bus messages (MQTT 5, JSON, UTF-8)
 
-Prefix `yw/v1/`. Each message has `schema` (integer), `at` (`Instant`) and `device`. Consumers ignore unknown fields.
+Prefix `yw/v1/`. Each message is one JSON object with `schema`, `at` (`Instant`), `device` and the fields of its topic. `schema` is 1. A change that an old reader cannot read gets a new number. Consumers ignore unknown fields.
 
 | Topic | From -> to | QoS | Retained | Payload fields |
 | --- | --- | --- | --- | --- |
@@ -159,6 +181,19 @@ Prefix `yw/v1/`. Each message has `schema` (integer), `at` (`Instant`) and `devi
 | `service/{device}/{service}/restart` | O -> U | 1 | no | `reason` |
 | `warning` | all -> L, H | 1 | no | `code`, `subject`, `text`, `urgent` |
 
+Messages of the pipeline (`msg.rs`):
+
+| Message | Fields |
+| --- | --- |
+| `DetectionsMessage` | `frame_time`; `model` (`ModelId`); `full_frame`; `detections[]` (`Detection`); `heads[]` (`Head`), empty with no pose model. `heads[]` has the points, not an angle; the engine computes the angle |
+| `TracksMessage` | `frame_time`; `tracks[] {track, box, label, score, zones[]}`, each zone a `ZoneRef` |
+| `EventMessage` | `event`, `camera`, `state`, `revision`, `kinds[]`, `start`, `end`, `reason`, `track` |
+
+- The engine sends one tracks message for each detections message, also with an empty list.
+- `tracks[]` has only the tracks that this frame shows (S8-X03). The motion service keeps the region of a track for 2 s after its last message (S1-C52, D-9).
+- `{service}` in a topic is one of a fixed list of eleven names, the folder names in `services/`.
+- `Topic` is read from its text, because the messages do not name the camera. `TopicFilter` has one value for each row of the topic table, with `+` in place of each ID.
+
 ### Frame bus
 
 | Item | Shape |
@@ -169,6 +204,14 @@ Prefix `yw/v1/`. Each message has `schema` (integer), `at` (`Instant`) and `devi
 | `FrameHeader` | `{camera, frame_time, seq, width, height, format, regions[], full_frame, handle}` |
 | `format` | `rgb24`, `nv12`, or `device` when both adapters share device memory (S1-R217) |
 | Rule | The ring has 3 slots for each camera. A new frame replaces the oldest one that no consumer holds (S1-R209) |
+
+Frame bus on Linux:
+
+- Each header is a length of 4 bytes, big-endian, and then JSON of 64 KiB at most.
+- `seq` is a 64-bit number. `width` and `height` are 32-bit numbers. `regions[]` has boxes. `handle` is the slot number.
+- The writer opens the shared memory with a new name, removes the name at once, and sends the file descriptor with the first header of a camera.
+- The reader sends `{camera, handle}` to free a slot.
+- `rgb24` has 3 bytes for each pixel and no filler bytes.
 
 ### Adapter traits (`yw-adapter-api`)
 
@@ -192,11 +235,29 @@ pub fn register(registry: &mut Registry);   // one for each adapter crate
 
 `TensorBatch` is in `infer.rs`. It joins the images of a group, each of shape (C, H, W), to one tensor (N, C, H, W). Images of unequal shape give `Unsupported`. `run` gives one tensor for each model output, in the order of `output.names[]` of the manifest, each with N as its first dimension. With N = 0 it gives an empty list and does not run the model. A `TensorError` becomes `Failed` in an adapter and `unsupported_layout` in a decoder (G-E8).
 
-`AdapterReport`: `{id, device, free_memory_bytes, families[], formats[], measured_dps, can_train, experimental, shares_frames}` (S1-I33). `AdapterError`: `Unavailable`, `Unsupported {what}`, `OutOfMemory`, `Failed {detail}`.
+`AdapterReport`: `{id, device, free_memory_bytes, families[], formats[], measured_dps, can_train, experimental, shares_frames}` (S1-I33). `measured_dps` is `null` before the first measurement. `formats[]` has values of `fp32`, `fp16`, `int8`. `AdapterError`: `Unavailable`, `Unsupported {what}`, `OutOfMemory`, `Failed {detail}`.
+
+### Rust interfaces of `skeleton`
+
+| Item | Form | Step |
+| --- | --- | --- |
+| `Clock` | `system()`, `set(at)`; `now()`, `monotonic()`, `sleep(duration)`; `advance(duration)` for a set clock | K23 |
+| `kit::ids::new_uuid(&Clock)` | UUID version 7. The caller puts it in the ID type | K23 |
+| `Bus` | `local()`; `publish(&Topic, &Message<T>)`; `subscribe(TopicFilter)` gives a `Subscription`; `next()` gives `Received {topic, payload}`; `Received::read()` uses `read_json`. The local bus drops no message | K24, K25 |
+| `Frame` | `{camera, frame_time, width, height, format, regions, full_frame, pixels}`. The writer adds `seq` and `handle` for the header | K26 |
+| `FrameWriter`, `FrameReader` | `bind(path)`, `send(&Frame)`, `dropped()`; `connect(path)`, `next()`. A frame holds its slot until it is dropped | K29 |
+| `ModelArtifact` | `{id, file, family, width, height, outputs[], labels[], score_low}` | A20 |
+| `StreamSource`, `FrameSpec` | `Url(text)` or `File(path)`; `{camera, start, width, height, format}` | A21 |
+| `Seen` | `{track, start, full}` in `tracker/mod.rs`. `full` is the box with the estimated bottom; R24 sets it to the box, and R05 computes it. `feet(&Seen)` gives `{point, estimated}` | R24, R03 |
+| `RuleEngine` | `new(camera, zones)`; `update(&DetectionsMessage)` gives `{tracks, hits, events}`. The tracker stage and the rule stage are two functions, so the replay runs the rules on saved tracks. R29 gives `hits`; R30 adds `events` and keeps `hits` | R29, R30 |
+| `events.rs` of `yw-store` | `save_event`, `find_event`, `open_events`, `list_events(query)`. The query has an optional camera, `from`, `to` and cursor, and a limit | S24, S27, S26 |
+| `start(parts)` of a service | Gives a tokio `JoinSet`; the caller stops it. The first step of each service defines all fields of `Parts` | V11, M10, D15, E13, H50 |
+| Fields of `Parts` | All services: bus, clock. Motion also: device, registry, `FrameWriter`, cameras with their sources. Detection also: device, registry, `FrameReader`, model. Engine also: device, database, zones. API also: database | V11, M10, D15, E13, H50 |
+| `CameraStreams` | `{camera, high, low}`, both addresses as `Secret`. The go2rtc settings are JSON text in a `Secret` | V12 |
 
 ### HTTP API
 
-Base `/api/v1`. JSON. Session cookie `yw_session` or `Authorization: Bearer`. Lists use `?cursor=&limit=`. The contract files are `docs/api/<group>.json`, one for each route group; `/api/v1/openapi.json` serves the joined document (A7, D-41).
+Base `/api/v1`. JSON. Session cookie `yw_session` or `Authorization: Bearer`. Lists use `?cursor=&limit=`. A list answer is `{"items": [...], "next_cursor": "<text>" or null}`. The cursor of events is `<start_us>_<event_id>`; the order is `start` from the newest, then rising ID. The contract files are `docs/api/<group>.json`, one for each route group; `/api/v1/openapi.json` serves the joined document (A7, D-41).
 
 | Route group | Methods | Permission |
 | --- | --- | --- |
@@ -282,6 +343,21 @@ One schema for SQLite and PostgreSQL. Instants are `BIGINT` microseconds. IDs ar
 | `0005_alerts.sql` | `alerts`, `deliveries`, `subscriptions`, `schedules`, `warnings`. `subscriptions.user_id` references `users(id)` with `ON DELETE CASCADE` (G-E12) |
 | `0006_models.sql` | `models`, `model_files`, `labels`, `label_images`, `jobs`, `comparisons` |
 | `0007_enrich.sql` | `people`, `faces`, `plates`, `sounds`, `vectors`, `routines` |
+
+Columns of `0001_base.sql`. A landed migration never changes (ST-15), so S23 writes the columns that S03, S04, S05, S08 and H14 use also.
+
+| Table | Columns |
+| --- | --- |
+| `settings` | `name` key, `value` JSON, `revision` |
+| `devices` | `id` key, `name`, `name_key` unique, `joined_us`, `report` JSON or null, `report_us` or null |
+| `cameras` | `id` key, `name`, `name_key` unique, `settings` JSON with no secret, `password` encrypted text or null, `created_us` |
+| `zones` | `id` key, `camera_id` references `cameras`, `ON DELETE CASCADE`, `name_key`, `position`, `zone` JSON; unique (`camera_id`, `name_key`) |
+| `events` | `id` key, `camera_id`, `track`, `revision`, `start_us`, `end_us` or null, `path` JSON, `saved_us` or null, `mark` or null. Indexes (`start_us`, `id`) and (`camera_id`, `start_us`) |
+| `event_triggers` | `event_id` references `events`, `ON DELETE CASCADE`, `kind`, `at_us`, `zone` JSON, `score`, `reason`; key (`event_id`, `kind`) |
+
+- Types: `TEXT`, `BIGINT`, `DOUBLE PRECISION`. `name_key` is the name in lower case. A zone name is unique for its camera.
+- `events.camera_id` has no foreign key: an event stays after its camera is deleted, and `skeleton` saves no camera.
+- `save_event` writes only a higher revision, and never changes `saved_us` or `mark`.
 
 ### Files
 
@@ -380,8 +456,8 @@ All other settings are in the database and change with no restart.
 | D-4 | An adapter loads its vendor library at run time (`dlopen`). A missing library gives `Unavailable`. | Link at build time | One build with no vendor SDK; S1-R183 needs a fall back to the CPU |
 | D-5 | Only the hub devices open the database: E, H, O, L, Q, and the playback copy of the hub. V, P, M, D, N, and playback copies on other devices use `/internal/v1`. The playback copy of the hub reads the index and asks the device that has the file. | A database connection from each device | S1-X14 keeps the database on the hub disks |
 | D-6 | The recorder and the motion service keep unsent index rows and motion levels in a spool file and send them again. The hub ignores a row that it has. | Send once | S1-R56 |
-| D-7 | An event is one visit of one person at one camera. Each rule that becomes true adds a trigger row with its own kind, time and reason. | One event for each rule | S1-R13 needs separate kinds; S1-R205 and S1-C66 need one alert that is updated |
-| D-8 | The event ID is computed from the camera and the start time of the track. | Random ID | Two active engines give the same ID, so the second alert is rejected (S1-X48) |
+| D-7 | An event is one visit of one person at one camera. Each rule that becomes true adds one trigger with its own kind, time, zone, score and reason. Each kind occurs one time. A new trigger and the close each raise the revision by 1 (G-G17). | One event for each rule | S1-R13 needs separate kinds; S1-R205 and S1-C66 need one alert that is updated |
+| D-8 | The event ID is computed from the camera and the number of the track. The number is the time of the first frame of the track in microseconds. If a track of this camera has this number, the new track gets the next free higher number. New tracks of one frame get their numbers in the order of `detections[]` (G-G12, G-G13). | Random ID; the start time in place of the number | Two active engines read the same message and give the same ID, so the second alert is rejected (S1-X48). Two persons who come in one frame have one start time |
 | D-9 | The tracker follows ByteTrack Algorithm 1 with time in seconds, scores 0.1 and 0.6, and IoU limit 0.2 for both associations. A track with no match for more than 2 s (start value) matches again only by place: feet within 1 box height (start value) of the last feet, for 30 s. | Kalman prediction for 30 s | S1-C66; a free prediction of 30 s has no accuracy |
 | D-10 | The approach rule needs a fall of at least 0.1 box heights (start value) over the 1.5 s. | Any fall | Box noise gives small falls |
 | D-11 | Head direction is an angle around the vertical axis: 0 to the camera, 90 to the right side of the image, 180 away. It comes from the nose, eyes and ears. A window has a `facing` arrow, default 180. | Head pose network | A28 |
@@ -402,7 +478,7 @@ All other settings are in the database and change with no restart.
 | D-26 | Camera passwords use XChaCha20-Poly1305 with a device key file. User passwords use Argon2id. Backups use `age` with a password. | Own format | S1-X39, S1-R281 |
 | D-27 | Evidence uses SHA-256 for each file and one Ed25519 signature for the list. The check page computes both in the browser. | Upload to a server | S1-R278 lets anyone check; the video stays local (S1-X38) |
 | D-28 | A guest signs in as a user with the role `guest`, a start time, an end time and a camera list. | A link with no sign-in | S1-R284 |
-| D-29 | A saved event has `saved_at` in `events`. The hub counts the bytes of saved events on each volume and refuses a new save at the limit of A43. | Delete the oldest saved event | D10, A43 |
+| D-29 | A saved event has a time in the column `saved_us` of `events`. The hub counts the bytes of saved events on each volume and refuses a new save at the limit of A43. | Delete the oldest saved event | D10, A43 |
 | D-30 | The recorder makes a clip by a copy of whole files from 10 s before the start to 10 s after the end, cut at key frames. | A new encode | S1-R115, S1-C42 |
 | D-31 | The second check and the summaries call one HTTP endpoint with the chat-completions shape and an image. The user sets the address. The catalog contains no vision-language model. | A built-in model | D7, S1-X42 |
 | D-32 | A package is an object with the label `package`. The built-in models do not have it. The page says that a model with this label is necessary. | Guess from bags | COCO label names (A16) have no package |
