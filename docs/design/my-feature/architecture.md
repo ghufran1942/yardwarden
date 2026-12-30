@@ -1,6 +1,6 @@
 # Architecture: my-feature
 
-`D-n` is a design decision of this file. `D0` to `D18`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20`, `G-F1` to `G-F11`, `G-G1` to `G-G20` and `G-H1` to `G-H18` are entries of `decisions.md`.
+`D-n` is a design decision of this file. `D0` to `D18`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20`, `G-F1` to `G-F11`, `G-G1` to `G-G20`, `G-H1` to `G-H18` and `G-I1` to `G-I15` are entries of `decisions.md`.
 "Start value" has the meaning that `decisions.md` gives it.
 
 ## Scope
@@ -191,7 +191,7 @@ Messages of the pipeline (`msg.rs`):
 | --- | --- |
 | `DetectionsMessage` | `frame_time`; `model` (`ModelId`); `full_frame`, `true` when the model ran on the full frame, else `false`; `detections[]` (`Detection`); `heads[]` (`Head`), empty with no pose model. `heads[]` has the points, not an angle; the engine computes the angle |
 | `TracksMessage` | `frame_time`; `tracks[]` (`ZonedTrack`). `ZonedTrack` is `{track: Track, zones: Vec<ZoneRef>}`; in JSON the fields of `Track` and `zones` are in one object |
-| `EventMessage` | `event`, `camera`, `state`, `revision`, `kinds[]` in the order of the triggers, `start`, `end` (`null` for an open event), `reason` (`Event::reason()`), `track` |
+| `EventMessage` | `event`, `camera`, `state`, `revision`, `kinds[]` in the order of the triggers, `start`, `end` (`null` for an open event), `reason` (`Event::reason()`), `track`. The reader accepts `revision` from 0 to 4294967295; only `Event` refuses 0 (G-I4) |
 
 - The three messages are bodies `T` of `Message<T>`. Their fields are public. They have no constructor and no check between fields.
 - The engine sends one tracks message for each detections message, also with an empty list.
@@ -207,7 +207,7 @@ Messages of the pipeline (`msg.rs`):
 | Producer, consumer | M, D on the same device |
 | Linux | Unix socket `/run/yardwarden/frames.sock` for headers; shared memory ring for pixels |
 | Mac with a native detection service | TCP on the loopback address, port 7431, same headers, pixels follow the header |
-| `FrameHeader` | `{camera, frame_time, seq, width, height, format, regions[], full_frame, handle}` |
+| `FrameHeader` | `{camera, frame_time, seq, width, height, format, regions[], full_frame, handle}`. Public fields, no constructor with all fields (G-I7) |
 | `format` | `rgb24`, `nv12`, or `device` when both adapters share device memory (S1-R217) |
 | Rule | The ring has 3 slots for each camera. A new frame replaces the oldest one that no consumer holds (S1-R209) |
 
@@ -241,26 +241,26 @@ pub fn register(registry: &mut Registry);   // one for each adapter crate
 
 `TensorBatch` is in `infer.rs`. It joins the images of a group, each of shape (C, H, W), to one tensor (N, C, H, W). Images of unequal shape give `Unsupported`. `run` gives one tensor for each model output, in the order of `output.names[]` of the manifest, each with N as its first dimension. With N = 0 it gives an empty list and does not run the model. A `TensorError` becomes `Failed` in an adapter and `unsupported_layout` in a decoder (G-E8).
 
-`AdapterReport`: `{id, device, free_memory_bytes, families[], formats[], measured_dps, can_train, experimental, shares_frames}` (S1-I33). `measured_dps` is `null` before the first measurement. `formats[]` has values of `fp32`, `fp16`, `int8`. `AdapterError`: `Unavailable`, `Unsupported {what}`, `OutOfMemory`, `Failed {detail}`.
+`AdapterReport`: `{id, device, free_memory_bytes, families[], formats[], measured_dps, can_train, experimental, shares_frames}` (S1-I33). Its fields are public, with no constructor with all fields (G-I7). `measured_dps` is `null` before the first measurement. `formats[]` has values of `fp32`, `fp16`, `int8`. `AdapterError`: `Unavailable`, `Unsupported {what}`, `OutOfMemory`, `Failed {detail}`. `Registry` has `Default` (G-I15).
 
 ### Rust interfaces of `skeleton`
 
 | Item | Form | Step |
 | --- | --- | --- |
-| `Clock` | `system()`, `set(at)`. `Clone`, and the copies have one time. `now()` gives an `Instant`. `monotonic()` gives a `std::time::Duration` from the start of the clock, 0 for a new set clock. `sleep(Duration)` is async. `advance(Duration)` moves `now()` and `monotonic()` of a set clock and ends each sleep whose time has come; it does nothing on a system clock | K23 |
-| `kit::ids::new_uuid(&Clock)` | `Uuid` of version 7. Its time is `now()` in milliseconds; a time before 1970 counts as 0. Two IDs of one time are different. The crate `uuid` makes the random part (ST-41). The caller puts it in the ID type | K23 |
-| `Bus` | `local()`. `Clone`. `publish(&Topic, &Message<T>)` and `subscribe(TopicFilter)`, which gives a `Subscription`, are async and give a `Result` with `BusError`. The local bus drops no message. A message with no subscriber is no error | K24 |
+| `Clock` | `system()`, `set(at)`. `Clone`, and the copies have one time. `now()` gives an `Instant`. `monotonic()` gives a `std::time::Duration` from the start of the clock, 0 for a new set clock. `wait(Duration)` is async; its time counts from the first poll, not from the call, and a `wait` of zero ends at its first poll (G-I1, G-I2). On the system clock `wait` needs a tokio runtime with a timer; with no runtime it panics. `advance(Duration)` moves `now()` and `monotonic()` of a set clock and ends each `wait` whose time has come; it does nothing on a system clock. Past the range it does not panic: `now()` stays at the last `Instant`, `monotonic()` stops at `Duration::MAX`, and then each `wait` ends at its first poll. A part below 1 microsecond is kept and adds up: `monotonic()` shows it, and `now()` shows whole microseconds, rounded down | K23 |
+| `kit::ids::new_uuid(&Clock)` | `Uuid` of version 7. Its time is `now()` in milliseconds; a time before 1970 counts as 0. Two IDs of one time are different. The crate `uuid` makes the random part (ST-41). The caller puts it in the ID type. Two accepted limits: from about the year 10889 the ID has only the low 48 bits of the milliseconds; `uuid` panics when the system gives no random bytes (G-I3) | K23 |
+| `Bus` | `local()`. `Clone`. `publish(&Topic, &Message<T>)` and `subscribe(TopicFilter)`, which gives a `Subscription`, are async and give a `Result` with `BusError`. The local bus drops no message. A message with no subscriber is no error. The list of subscribers is in a `tokio::sync::Mutex`, and both functions await its lock (G-I9) | K24 |
 | `Subscription` | `next()` is async and gives `Option<Received>`: `None` when all copies of the `Bus` are gone and no message waits. Each subscription gets each message that its filter accepts, in the order of `publish` | K24 |
 | `Received` | `topic()`, `payload()`, `read::<T>()`. `read()` gives the `Problem` of `read_json` with no change and no topic. The service that reads the message counts it and logs the code with `topic()` (G-H5) | K24 |
 | Kept messages of the local bus | Only a topic with `retained()` is kept, the last message for each topic. A new subscription gets the kept messages that its filter accepts before each new message, in the order of the topic text. `Received` does not show that a message was kept | K25 |
-| `Frame` | `{camera, frame_time, width, height, format, regions, full_frame, pixels}`. The writer adds `seq` and `handle` for the header | K26 |
-| `FrameWriter`, `FrameReader` | `bind(path)`, `send(&Frame)`, `dropped()`; `connect(path)`, `next()`. A frame holds its slot until it is dropped | K29 |
-| `ModelArtifact` | `{id, file, family, width, height, outputs[], labels[], score_low}` | A20 |
+| `Frame` | `{camera, frame_time, width, height, format, regions, full_frame, pixels}`. The writer adds `seq` and `handle` for the header. Public fields, no constructor with all fields (G-I7) | K26 |
+| `FrameWriter`, `FrameReader` | `bind(path)`, `send(&self, &Frame)`, `dropped()`; `connect(path)`, `next(&self)`, which is async (G-I10). A frame holds its slot until it is dropped | K29 |
+| `ModelArtifact` | `{id, file, family, width, height, outputs[], labels[], score_low}`. Public fields, no constructor with all fields (G-I7) | A20 |
 | `StreamSource`, `FrameSpec` | `Url(text)` or `File(path)`; `{camera, start, width, height, format}` | A21 |
 | `Seen` | `{track, start, full}` in `tracker/mod.rs`. `full` is the box with the estimated bottom; R24 sets it to the box, and R05 computes it. `feet(&Seen)` gives `{point, estimated}` | R24, R03 |
 | `RuleEngine` | `new(camera, zones)`; `update(&DetectionsMessage)` gives `{tracks, hits, events}`. The tracker stage and the rule stage are two functions, so the replay runs the rules on saved tracks. R29 gives `hits`; R30 adds `events` and keeps `hits` | R29, R30 |
 | `events.rs` of `yw-store` | `save_event`, `find_event`, `open_events`, `list_events(query)`. The query has an optional camera, `from`, `to` and cursor, and a limit | S24, S27, S26 |
-| `start(parts)` of a service | Gives a tokio `JoinSet`; the caller stops it. The first step of each service defines all fields of `Parts` | V11, M10, D15, E13, H50 |
+| `start(parts: Parts)` of a service | Puts the parts into an `Arc` and gives a tokio `JoinSet`; the caller stops it. The function in a module is `start(&Arc<Parts>, &mut JoinSet<()>)` (G-I11). The first step of each service defines all fields of `Parts` | V11, M10, D15, E13, H50 |
 | Fields of `Parts` | All services: bus, clock. Motion also: device, registry, `FrameWriter`, cameras with their sources. Detection also: device, registry, `FrameReader`, model. Engine also: device, database, zones. API also: database | V11, M10, D15, E13, H50 |
 | `CameraStreams` | `{camera, high, low}`, both addresses as `Secret`. The go2rtc settings are JSON text in a `Secret` | V12 |
 
@@ -503,7 +503,7 @@ All other settings are in the database and change with no restart.
 | D-39 | The community list is a checked JSON file in the repository and in each release. | A server | S1-X02 |
 | D-40 | Snapshots and best frames come from the recorder's 10 s memory in high quality. After 500 ms with no answer the motion service gives the low-resolution still. The recorder keeps this memory in each recording mode. | Send images with each detection message | Bus load; faces and plates need the high-resolution stream; D12 needs raw images |
 | D-41 | Each route group has its own description file. | One file for all routes | Chains that run together must not share a file (D-1) |
-| D-42 | The first step of a service writes `run.rs` and an empty `start` function in each module. Later chains fill the functions. In the skeleton, `main.rs` stays empty for the stream, motion, detection, engine and API services; a later step writes it when `kit::config` exists (G-E10). | Each chain edits `run.rs` | Chains that run together must not share a file (D-1). The pipeline test uses the libraries (D-3) |
+| D-42 | The first step of a service writes `run.rs` and an empty `start` function in each module that is not pure. A pure module of `standards.md` gets no `start` function; in motion and detection these are `level`, `regions`, `rate`, `tamper`, `group` and `share` (G-I12). Later chains fill the functions. In the skeleton, `main.rs` stays empty for the stream, motion, detection, engine and API services; a later step writes it when `kit::config` exists (G-E10). | Each chain edits `run.rs` | Chains that run together must not share a file (D-1). The pipeline test uses the libraries (D-3) |
 | D-43 | The bus client is `rumqttc-v5-next` at exactly 0.35.0, under the name `rumqttc`, with `use-rustls-no-provider`. Only `crates/kit/src/bus.rs` uses it. | `rumqttc` 0.25.1 | Its TLS needs a `rustls-webpki` with five advisories (G-A1) |
 | D-44 | Named time zones and local time use `jiff` with the features `alloc` and `tzdb-bundle-always` and no `std`. | `chrono` with `chrono-tz` | Both are unmaintained (G-A3); with no `std` the pure crates cannot read the clock (ST-21) |
 | D-45 | The store uses fixed SQL text. An optional filter is a bound parameter. | A query builder | A builder accepts any built string (G-A4, ST-17) |
@@ -520,7 +520,7 @@ All other settings are in the database and change with no restart.
 | D-56 | A private build makes the images on the CI runner and discards them after the tests. The job `stack` of `.github/workflows/t2.yml` does this. No job of `t2.yml` or `release.yml` sends an image to a registry or keeps an artifact. | Images in a registry | Files of a public repository can be public too (D14, S1-R306) |
 | D-57 | The T2 jobs are in `.github/workflows/t2.yml` with `workflow_call`. `ci.yml` and `release.yml` call it. `release.yml` keeps the release gate, the workflow check and T1. | A callable `ci.yml` | One definition of T2; `ci.yml` would bring its schedule, branch conditions and T3 artifacts into a release (G-C7) |
 | D-58 | A push address is unique in `subscriptions`, and the row belongs to the last user who sent it. The alert service deletes a row when the push service answers 404 or 410. The page sends the last address as `replaces`, and the hub saves the new row and deletes the old row of the same user in one transaction. The rows of a deleted user go with the user, by the foreign key (G-E12). The push path fails for an alert when one user who had a subscription at the start of the send gets no 2xx answer, or when there is no subscription. | Delete by the status code only | A push service can answer 201 for a replaced subscription, and the hub then counts a lost alert as delivered (G-D1) |
-| D-59 | A test of `yw-store` uses the PostgreSQL server of `YW_DB_URL`, each test in its own schema `yw_test_<process ID>_<counter>`, which `options[search_path]` in the address selects. With no `YW_DB_URL` it uses a new SQLite file. Tests of other crates always use SQLite. `crates/store/tests/common/mod.rs` makes the address, drops an old schema of this name first, and drops only a schema of this name. | One database for each test | CI has one server for all tests (G-D3); a fixed `DO` block can make a schema with no built SQL text (ST-17) |
+| D-59 | A test of `yw-store` uses the PostgreSQL server of `YW_DB_URL`, each test in its own schema `yw_test_<process ID>_<counter>`, which `options[search_path]` in the address selects. With no `YW_DB_URL` it uses a new SQLite file. Tests of other crates always use SQLite. `crates/store/tests/common/mod.rs` makes the address, drops an old schema of this name first, and drops only a schema of this name. The file has one public function, and each test file with `mod common;` calls it; all else in it is private and used by it (G-I13). | One database for each test | CI has one server for all tests (G-D3); a fixed `DO` block can make a schema with no built SQL text (ST-17) |
 
 ## Testing
 
