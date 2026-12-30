@@ -89,6 +89,7 @@ Domain: home video platform with network services, personal video data and machi
 | ST-64 | A Python function with a decorator other than `@staticmethod` or `@classmethod` has no condition and no calculation. It calls a function with no decorator that has them. | `decisions.md` G-D8; G-24 | review: a diff in `worker/src/` adds or changes a function with such a decorator |
 | ST-65 | A step that changes Rust code in a crate has its tests in the same crate. A test in another crate comes in addition. | `decisions.md` G-D10; G-24 | review: a diff changes `src/` of a crate and no test of that crate |
 | ST-66 | Each checkout builds in its own folder `target/`. No two checkouts share a build folder, because Cargo compares file times only. | `decisions.md` G-F6 | lint: `ci/check.sh files` fails when `CARGO_TARGET_DIR` is a folder outside the checkout |
+| ST-67 | JSON input is read with `yw_types::problem::read_json`, which gives each fault its code. | `decisions.md` G-G1, G-G5; R-015 | review: a diff adds `serde_json::from_` outside `crates/types/src/problem.rs` and tests |
 
 ## Pure modules
 
