@@ -1,6 +1,6 @@
 # Requirements: my-feature
 
-`D0` to `D17`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12` and `G-E1` to `G-E20` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
+`D0` to `D17`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20` and `G-F1` to `G-F11` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
 "Set clock" is a test clock that the test moves. "Fixture" is a small file in `tests/fixtures/`.
 A table column with a number and "start value" is a default that the user can change.
 
@@ -8,13 +8,13 @@ A table column with a number and "start value" is a default that the user can ch
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-001 | A detection must have the shape label, score and box, with box values from 0 to 1 of the full low-resolution frame. | S1-I32, A16, G-E3 | JSON `{"label":"person","score":0.9,"box":{"left":0.1,"top":0.2,"right":0.3,"bottom":0.6}}` parses and prints the same; `left` 0.4 with `right` 0.3, or `top` -0.1, gives `Problem` code `invalid_box`. `left` 0.1 with `right` 0.1000001 gives `invalid_box`, because both print as 0.1; each accepted box reads its own JSON and prints it the same |
+| R-001 | A detection must have the shape label, score and box, with box values from 0 to 1 of the full low-resolution frame. | S1-I32, A16, G-E3, G-F10 | JSON `{"label":"person","score":0.9,"box":{"left":0.1,"top":0.2,"right":0.3,"bottom":0.6}}` parses and prints the same; `left` 0.4 with `right` 0.3, or `top` -0.1, gives `Problem` code `invalid_box`. `left` 0.1 with `right` 0.1000001 gives `invalid_box`, because both print as 0.1; each accepted box reads its own JSON and prints it the same |
 | R-002 | A label must have 1 to 64 characters: lower-case ASCII letters, digits, `-`, `_`, and single spaces between words. | A16, G-E1, G-E2 | All 80 COCO names, `package`, `license_plate` and `zzz` parse and print the same. `Person`, ` person`, `person `, `traffic  light` with two spaces, a tab, `é` and an empty text give `invalid_label`. No name is changed |
 | R-003 | Each message must parse when it has unknown fields. | S1-R179, D-37 | Each sample message with an added field `x_new` parses to the same value |
 | R-004 | An event ID must be the same for the same camera and track start time on each device. | S1-X48, D-8 | Two calls with camera `018f0000-0000-7000-8000-000000000001` and start 1,000,000 give equal IDs; start 1,000,001 gives a different ID |
 | R-005 | A secret must never print its value. | S1-X39 | `Debug`, `Display` and JSON log output of `Secret("abc")` are `[redacted]` |
-| R-006 | A zone must have one of the kinds door, approach, yard, window, fence or mask. | S1-R12, A23 | Each kind parses; a fence needs 2 or more points, each other kind 3 or more; an `approach` zone with no `door_id` gives `invalid_zone` |
-| R-007 | A fence line must have an inward side, and a window area a facing direction. | A26, D-11 | A fence with no `inward` gives `invalid_zone`; a window with no `facing_deg` gets 180 |
+| R-006 | A zone must have one of the kinds door, approach, yard, window, fence or mask. | S1-R12, A23, G-F3, G-F5 | Each kind parses; a fence needs 2 or more points, each other kind 3 or more; an `approach` zone with no `door_id` gives `invalid_zone`. A fence that crosses itself is accepted. A yard with the points (0.1, 0.1), (0.5, 0.5), (0.9, 0.9) gives `invalid_zone`. `inward` on a door, `facing_deg` on a fence and `door_id` on a yard give `invalid_zone` with the name of the field in the text; `null` in these fields is accepted |
+| R-007 | A fence line must have an inward side, and a window area a facing direction. | A26, D-11, G-F1, G-F5 | A fence with `inward` of `left` and one with `right` parse and print the same; `inward` absent or `null` gives `invalid_zone`; `up`, `Left` and an empty text give `unknown_value`. A window with no `facing_deg` gets 180; 0 and 359.99 are accepted; -0.1 and 360 give `out_of_range` |
 | R-008 | A detection rate must be from 1 to 30 frames per second, with the default 15. | S1-C50, S1-C07 | 0 and 31 give `out_of_range`; 1 and 30 parse; the settings default is 15 |
 | R-009 | The camera settings must have the recording mode, rolling window, full quality, NAS storage and double recording with the S1 defaults. | S1-I09, S1-C16, S1-I10, S1-I30, S1-I31 | A new camera has `continuous`, 15 days, `all_days`, `off`, `off`; windows of 0 and 366 days give `out_of_range`; 1 and 365 parse |
 | R-010 | The motion focus settings must have the S1 options and defaults. | S1-I44, S1-I45, S1-I46, S1-C57 | Defaults are on, `any_motion`, all cameras, 10 s; 4 s and 61 s give `out_of_range`; 5 s and 60 s parse |
@@ -23,6 +23,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-013 | A duration must be finite and not negative. | G-E6 | `Seconds` of -0.1, NaN and infinity give `out_of_range`, also at the start of the error text. `since` from -500,000 to 1,000,000 microseconds gives 1.5 s; equal instants give 0 s; a later instant as `earlier` gives `None`; the smallest to the largest instant gives 1.8446744e13 s, relative tolerance 1e-6 |
 | R-014 | An adapter must get a group as one tensor and give one tensor for each model output. | G-E8 | With a fake adapter: two images (3, 4, 4) give the input (2, 3, 4, 4) with the first image first; images (3, 4, 4) and (3, 4, 8) give `Unsupported`; no image gives an empty list and no model run; a model with two outputs gives two tensors in the order of `output.names[]`, each with 2 as its first dimension |
 | R-015 | Bad JSON must give the code of its fault. | G-E4 | Each row of "Codes of JSON errors" below, with a detection, an ID and a mode as input, gives its code and status. `detail` has the line and the column and never the input value. `fields[]` has the name for an absent field, and is empty when serde does not give the name |
+| R-016 | A name of a camera, zone or person must have 1 to 64 characters after the spaces at both ends are removed, and no control character. | G-F4 | `"  Front  "` prints `"Front"`; 64 times `é` is accepted; 65 times `é`, an empty text, spaces only, and a tab between letters give `invalid_name` with status 422 |
 
 ## R Rules library
 
@@ -38,7 +39,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-027 | The library must find the zones that contain the feet. | S1-R196, S1-R238 | Feet inside a polygon give its ID; feet on an edge count as inside; a box centre inside with feet outside gives no zone |
 | R-028 | Approach must be true when the person is in the approach area and gets nearer to the door for 1.5 seconds. | S1-C62, A25, D-10 | A path toward the door for 1.5 s gives one trigger at 1.5 s, tolerance one frame; the same path for 1.4 s gives none; a path parallel to the door for 10 s gives none |
 | R-029 | A stop or a step back below 0.5 seconds must not end an approach. | A25 | A path of 1.5 s with a stop of 0.4 s gives a trigger; with a stop of 0.6 s the 1.5 s start again |
-| R-030 | Fence crossing must be true when the feet cross the fence line to the inward side. | S1-C63, A26 | A step from the outer to the inward side gives a trigger at that frame; the opposite step gives none; a step past the end of the line gives none |
+| R-030 | Fence crossing must be true when the feet cross the fence line to the inward side. | S1-C63, A26, G-F1, G-F2 | Line (0.1, 0.5) to (0.9, 0.5) with `inward` = `right`: a step from y 0.4 to y 0.6 at x 0.5 gives a trigger at that frame, and the opposite step gives none; with `left` the reverse. A step past the end of the line gives none. A step that crosses more than one segment counts by its last crossing: inward gives a trigger, outward gives none |
 | R-031 | Fence crossing must be true when the feet stay in the yard for 1 second. | S1-C63 | Feet in the yard for 1.0 s give one trigger; for 0.9 s none; estimated feet do not start this timer |
 | R-032 | Peeking must be true when the person is in the window area for 3 seconds with the head turned to the window. | S1-C64, A27 | Head angle within 45 degrees of `facing_deg` for 3.0 s gives a trigger; 46 degrees gives none; 2.9 s gives none |
 | R-033 | Peeking must be true when the person is in the window area for 8 seconds and the head is not visible. | S1-C65, S1-R291, A27 | No head data for 8.0 s from the entry gives a trigger; for 7.9 s none; a visible head turned away stops this timer |
@@ -276,7 +277,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-323 | The API must match its OpenAPI file. | S1-R22, A7 | The generated document of each route group equals `docs/api/<group>.json`; `/api/v1/openapi.json` has all groups |
 | R-324 | The API must add, change, list and delete cameras. | S1-R05, S1-R61, S1-R59 | A new camera is in the list with no password field; a delete keeps its recordings until their window ends |
 | R-325 | The API must have no fixed limit for the number of cameras. | S1-C06, S1-R05 | 200 cameras can be added and listed in pages |
-| R-326 | The API must save zones, fence lines, doors, windows and masks. | S1-R12, S1-R61 | A saved set reads back equal; a new settings revision is published |
+| R-326 | The API must save zones, fence lines, doors, windows and masks. | S1-R12, S1-R61, G-F11 | A saved set reads back equal; a new settings revision is published. An approach zone whose `door_id` names a yard of the set, or no zone of the set, gives `invalid_zone`; nothing is saved and no revision is published |
 | R-327 | Before a camera is added, the API must give the load and a warning if the hardware cannot keep up. | S1-R127 | With capacity 100, load 90 and a rate of 15, the answer has load 105 and `too_high` true |
 | R-328 | The API must list, show, save and mark events. | S1-R18, S1-R66, S1-X15 | Save sets `saved_at`; `correct` and `false_alert` are stored; a second save changes nothing |
 | R-329 | A user must be able to delete all images of an event with its training copies. | S1-R288 | After the call no image, clip, vector or label image of the event exists; the event entry stays with `images_deleted` |
@@ -414,7 +415,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-516 | Small cards must use the low-resolution stream and large cards the high one, with no empty image between them. | S1-R223 | The small video is visible until the first frame of the large one |
 | R-517 | Each screen must keep its own motion focus settings. | S1-R224, S1-R25 | The settings are in the browser storage; two browsers differ |
 | R-518 | The full screen must start only after a click of the user. | S1-X27 | No call for full screen occurs without a click; the help text names the kiosk mode |
-| R-519 | The zone editor must draw and change zones, fence lines, doors, windows and masks. | S1-R12, S1-R61, A26, D-11 | Each kind can be drawn with pointer and keyboard; the fence arrow and the window arrow turn; the saved values equal the drawn points, tolerance 0.005 |
+| R-519 | The zone editor must draw and change zones, fence lines, doors, windows and masks. | S1-R12, S1-R61, A26, D-11, G-F2 | Each kind can be drawn with pointer and keyboard; the fence arrow and the window arrow turn; the saved values equal the drawn points, tolerance 0.005. The fence arrow is at the middle of the line and perpendicular to it in pixels. The first arrow of a new line points to the yard zone; with no yard, `inward` is `right`. A turn changes `left` to `right` and back. A saved fence always has `inward`. After a change of the kind from fence to yard the page sends no `inward` |
 | R-520 | The playback page must have the S1 controls. | S1-R225, S1-C58, S1-C59, S1-R226, S1-R227, S1-R230 | Date with event days marked; play, pause, one frame, 10 s back and forward; 0.5 to 16 times; next and previous motion or event; motion only; back to live |
 | R-521 | The timeline must have three rows, marks with different shapes and colours, zoom and preview. | S1-I47, S1-I48, S1-R236, S1-C60, S1-R231 | A circle for a person, a diamond for fence crossing, a square for approach, a triangle for peeking; the pointer shows a preview |
 | R-522 | The event page must show the reason, the path, the zone, the rule and the score, with buttons for "Correct", "False alert", save and rule test. | S1-R66, S1-R268, S1-R21 | Each button calls its route; the refused save shows the text of `saved_space_full` |
@@ -502,7 +503,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-653 | The repository must have no model weights and no Frigate+ models. | S1-X46 | The architecture test fails for a tracked `.onnx` file out of `tests/fixtures/` |
 | R-654 | Each build step must end with a private build that passes the tests. | S1-R306, S1-R294, D-56, D-57 | A tag `build-<n>` starts `release.yml`, which runs T1 and calls `t2.yml`. `t2.yml` has all T2 jobs: audit, secret scan, coverage, mutation testing, the PostgreSQL store tests, the images with their stack tests, and the browser test. `ci.yml` calls the same file. `ci/release-check.sh --workflow` passes; it fails when `release.yml` or `t2.yml` has a step that sends an image to a registry or keeps an artifact with a command or action of the list in G-C11, and when `release.yml` calls another workflow. With no changed file against `origin/dev`, the mutation test says so and passes |
 | R-655 | The release check must fail until the trademark check has a record. | S1-R322, S1-X44, A6, G-E20 | With no `docs/release/name-check.md` signed by a person, the release job stops. The record has exactly one line that starts with each of `Name:`, `Result:`, `Signed-by:` and `Date:`. A record with `Result: clear` and `Result: conflict`, with two lines `Signed-by:`, or with the signer `TODO` and a blank after it is refused. Two names on one line `Signed-by:` pass |
-| R-656 | Known vulnerable or refused dependencies must stop the landing. | S1-X43 | A test dependency with a refused licence fails the T2 job; a second advisory for Pillow fails it, and GHSA-rr9w-vmjp-9cg9 does not |
+| R-656 | Known vulnerable or refused dependencies must stop the landing. | S1-X43, G-F8 | A test dependency with a refused licence fails the T2 job; a second advisory for Pillow fails it, and GHSA-rr9w-vmjp-9cg9 does not. With fake programs: a network command of `ci/audit.sh` that fails two times and then passes gives a pass, after waits of 5 s and 15 s; three failures give a failure |
 | R-657 | A package with a proprietary licence must be permitted by name only, and only in the extra `train` of the worker. | D13, S1-X43 | The audit reads all of `worker/uv.lock` and installs nothing; the 15 NVIDIA packages and `cuda-toolkit` pass; a new name with the same licence fails; one of the 16 names outside `train` fails; no image file in `deploy/` installs `train` (G-C13); `deploy/worker/install.sh` may install it |
 
 ## Defaults
@@ -516,12 +517,12 @@ A row above wins over this table.
 | Codes of JSON errors | The table below. A row above wins, for example `invalid_zone` for a zone |
 | Ordering | Lists go from the newest to the oldest by time. Timelines, tracks and files go from the oldest to the newest |
 | Ties | Equal times are ordered by ID, in rising text order |
-| Empty and missing input | An empty list gives an empty result and no error. A missing necessary field gives `missing_field`. An empty text counts as missing; a label or an ID that is empty gives its own code. A missing optional field gets its default. `null` counts as missing |
+| Empty and missing input | An empty list gives an empty result and no error. A missing necessary field gives `missing_field`. An empty text counts as missing; a label, an ID or a name (R-016) that is empty gives its own code. A missing optional field gets its default. `null` counts as missing |
 | Absent object | 404 `not_found` with the ID in its printed form. A delete of an absent object gives 404. Bad ID text in a path gives 404 `not_found`, and `detail` does not have the text |
 | Non-finite numbers | NaN and infinite values are refused with `out_of_range` at each boundary. Exception: a tensor accepts them, and its reader removes the row (G-E8). JSON has no such value; `1e999` gives `invalid_json` |
 | Out of range | Refuse with `out_of_range`, the field and the limits. No value is changed silently |
 | Limits are inclusive | A stated limit is a permitted value |
-| Names | Camera, zone and person names: 1 to 64 characters after the spaces at both ends are removed, unique in their kind, compared with no case |
+| Names | Camera, zone and person names have the form of R-016 and are saved without the spaces at both ends. Only the space character is removed: a tab or a line break at an end is a control character and is refused. The store and the API check that a name is unique in its kind, compared with no case |
 | IDs and paths | IDs as in `architecture.md`, compared as values and printed in lower case with hyphens. File paths come from IDs and times only, never from a name |
 | Export file names | ASCII letters, digits, `-` and `_`; other characters become `_` |
 | Precision | Coordinates and scores: 32-bit float, compared with tolerance 0.001. JSON prints at most 6 decimals; values that are equal after this rounding are equal for the checks of boxes and zones. Sizes: bytes as integer; pages show powers of 1000 |
@@ -556,6 +557,8 @@ Codes of JSON errors (G-E4; the rows with a note are defaults of this file):
 
 Limit: a number in place of a name of a fixed list gives `invalid_json`, because `serde_json` reports a syntax fault.
 
+Limit (G-F10): the interface has JSON objects only, and JSON prints objects only. The code does not refuse the array form of an object, and no test covers it. A box sent as `[x, y, width, height]` is read as left, top, right, bottom, and is refused only when these values are not a valid box.
+
 ## Edge cases
 
 Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds and overflow; **Dup** duplicates and repeats; **Ord** ordering and ties; **Part** partial failure; **Enc** encoding and escaping; **Time** time zone and precision; **Mode** operating modes.
@@ -568,18 +571,21 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-003 | `{}` gives `missing_field` | text that is not JSON: `invalid_json` with the topic | D | n/a | field order has no effect | n/a | D | n/a | n/a |
 | R-004 | time 0 permitted | bad camera ID text: `invalid_id` (R-012) | negative time permitted | same input, same ID | n/a | n/a | the text form of the camera ID has no effect | microseconds | same in cluster mode |
 | R-005 | empty secret prints `[redacted]` | n/a | n/a | n/a | n/a | n/a | n/a | n/a | n/a |
-| R-006, R-007 | no points: `invalid_zone` | crossing polygon sides: `invalid_zone` | point at 0 or 1 permitted; 65 points refused | two neighbour points that are equal after rounding to 6 decimals become one | the point order is kept | n/a | D | n/a | n/a |
+| R-006 | empty list: `invalid_zone`; `points` absent or `null`: `missing_field` | polygon that crosses, touches or overlaps itself: `invalid_zone`; polygon with all points on one line, after rounding to 6 decimals: `invalid_zone`; field of another kind: `invalid_zone` | point at 0 or 1 permitted; 64 points permitted and 65 refused, counted after equal neighbours become one | two neighbour points that are equal after rounding to 6 decimals become one, and the first stays | the point order is kept | n/a | D | 6 decimals | n/a |
+| R-007 | `facing_deg` 0 permitted; empty `inward`: `unknown_value`; `facing_deg` `null`: 180 | another text for `inward`: `unknown_value`; text for `facing_deg`: `invalid_type`; `1e999`: `invalid_json` | less than 360 as a 32-bit float; 360 and negative values: `out_of_range` | field two times: `invalid_type` | the side follows the order of the points | n/a | `Left` is refused | n/a | n/a |
 | R-008, R-009, R-010, R-011 | 0 refused | text for a number: `invalid_type` | limits in the row | two equal backup devices: `duplicate_device` | the backup order is kept | n/a | n/a | n/a | n/a |
 | R-012, R-015 | empty ID text: `invalid_id`; empty body: `invalid_json` | the rows of "Codes of JSON errors" | nil ID and the largest ID are read | field two times: `invalid_type` | n/a | n/a | invalid UTF-8: `invalid_json`; upper case and lower case are equal | n/a | n/a |
 | R-013 | 0 s permitted | NaN, infinite, negative: `out_of_range` | smallest to largest instant: no overflow | n/a | wrong order: `None` | n/a | n/a | microseconds | n/a |
 | R-014 | no image: empty list, no model run | NaN in an image: accepted | n/a | two equal images: two rows | images in the order of the group | unequal shapes: no model run | n/a | n/a | n/a |
+| R-016 | empty, or spaces only: `invalid_name` | control character at any position: `invalid_name` | 64 characters permitted, 65 refused, counted without the spaces at both ends | the type does not check it; a taken name: 409 from the API | n/a | n/a | characters are counted, not bytes | n/a | n/a |
 | R-020, R-021 | no detections: tracks stay lost | a NaN score is removed and counted | score exactly 0.1 is low, exactly 0.6 is low | two equal boxes: one match, one new track if above 0.6 | equal IoU: the older track gets the match | n/a | n/a | equal frame times: the second frame is ignored | all labels, matched in their own label |
 | R-022, R-024 | one frame only: speed 0, no direction | D | time gap above 2 s: match by place only | n/a | frames out of order are ignored | n/a | n/a | microseconds | 5, 15 and 30 frames per second |
 | R-023 | n/a | n/a | exactly 30.0 s: same track | two persons near: the nearest gets the track | equal distance: the older track | n/a | n/a | time from the last seen frame | n/a |
 | R-025, R-026 | box height 0 refused | D | feet below the image: y 1.0 | n/a | n/a | n/a | n/a | n/a | first box already cut: `estimated` true, box bottom used |
 | R-027 | no zones: empty list | n/a | corner of the image is inside | overlapping zones: all IDs | IDs in text order | n/a | n/a | n/a | n/a |
 | R-028, R-029 | no approach area: rule never true | D | exactly 1.5 s is true; stop of exactly 0.5 s ends it | true again in the same visit: no new row | two doors: the nearest linked door | n/a | n/a | seconds from frame times | rule off: never true |
-| R-030, R-031 | feet on the line are outside | n/a | exactly 1.0 s is true | cross in, out, in: one row | n/a | n/a | n/a | seconds from frame times | rule off: never true |
+| R-030 | feet on the line are outside | n/a | a step past the end of the line: no trigger | cross in, out, in: one row | more than one segment in a step: the last crossing counts | n/a | n/a | the frame of the step | rule off: never true |
+| R-031 | feet on the line are outside | n/a | exactly 1.0 s is true | cross in, out, in: one row | n/a | n/a | n/a | seconds from frame times | rule off: never true |
 | R-032, R-033 | no window area: never true | NaN angle counts as not visible | 45 degrees is true; 359 and 1 degree differ by 2 | true again: no new row | both timers end in one frame: the reason of the visible head | n/a | n/a | the 3 s may have gaps below 0.5 s | rule off: never true |
 | R-034 | no points: `not_visible` | D | confidence exactly 0.5 counts | n/a | n/a | n/a | n/a | n/a | n/a |
 | R-036 | 0 refused | D | 0.1 and 600 permitted | n/a | n/a | n/a | n/a | tenth of a second | n/a |
@@ -639,7 +645,8 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-300 to R-304 | no face or plate: no result | image below 32 pixels: no run | exactly 1.5 times: new run | one new run at most | equal score: the earlier frame | n/a | plate text A to Z, 0 to 9, `-` | n/a | feature off: no run |
 | R-305 to R-308, R-310 | silence: no message | endpoint answer not JSON: no summary, counted | summary 1,000 characters | D | by similarity, then newest | n/a | summary is text | D | each option on and off |
 | R-320 to R-322 | no header: 401 | damaged cookie: 401 | session 30 days, 24 h with no use for a guest | n/a | n/a | n/a | D | D | three roles and public |
-| R-324, R-326, R-327, R-353 | D | D | D | name taken: 409 | D | D | D | n/a | D |
+| R-324, R-327, R-353 | D | D | D | name taken: 409 | D | D | D | n/a | D |
+| R-326 | D | `door_id` that is not the ID of a `door` zone of the set: `invalid_zone` | D | name taken: 409 | `door_id` can name a later zone of the set | a refused set changes nothing | D | n/a | D |
 | R-328, R-329, R-330 | event with no clip: `clip` is null | D | D | D | D | a file that cannot be deleted: 500, the call can be repeated | D | D | recording on and off |
 | R-331 | D | unknown mode: 422 | n/a | same mode: no message | n/a | D | n/a | `until` in UTC | three modes |
 | R-332, R-333 | no camera selected: 422 | end before start: 422 | 365 days at most | D | n/a | D | D | end is exclusive | each permission on and off |
@@ -666,7 +673,7 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-480 to R-485 | no adapter report: only CPU models | D | D | same file two times: one version | newest first | a stopped download starts again; no partial file is listed | D | D | online and offline |
 | R-486 to R-493 | no labels: 409 `no_labels` | box out of the image: 422 | 1 image at least in each split | D | D | a result with a wrong SHA-256 is refused | D | training hours in hub time, across midnight | worker present and absent |
 | R-510 to R-518 | no camera: link to the wizard | message with an unknown camera ignored | 1 to 128 cards | D | newest motion first; equal: camera name | one stream fails: its card shows the state | names as text | browser time zone is not used; hub zone is | wall, desktop, phone |
-| R-519 | no zone: help text | D | points stay in the image | D | n/a | a failed save keeps the drawing | D | n/a | mouse, touch, keyboard |
+| R-519 | no zone: help text; no yard: `inward` is `right` | D | points stay in the image | two turns give the first side again | n/a | a failed save keeps the drawing | D | n/a | mouse, touch, keyboard |
 | R-520 to R-523 | day with no video: text and next day with video | n/a | first and last frame stop | n/a | D | D | D | hub zone; the hour that occurs two times has its offset | one and more cameras |
 | R-524 to R-534 | empty state text | field error at its field | D | a double click sends one call | D | a failed save keeps the entries | D | D | secure and not secure address |
 | R-560 to R-567 | no images: `no_labels` | damaged image: listed, job goes on below 1% | epochs 1 to 1,000 | D | seed fixed | last save is complete or absent | file names with non-ASCII characters | UTC | CUDA, Mac, CPU refused |

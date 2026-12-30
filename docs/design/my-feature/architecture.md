@@ -1,6 +1,6 @@
 # Architecture: my-feature
 
-`D-n` is a design decision of this file. `D0` to `D17`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12` and `G-E1` to `G-E20` are entries of `decisions.md`.
+`D-n` is a design decision of this file. `D0` to `D17`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20` and `G-F1` to `G-F11` are entries of `decisions.md`.
 "Start value" has the meaning that `decisions.md` gives it.
 
 ## Scope
@@ -120,12 +120,13 @@ No interface exists before this design, so no caller observes a present behaviou
 | `Score` | 0.0 to 1.0 |
 | `Label` | Name of an object class, 1 to 64 characters: lower-case ASCII letters, digits, `-`, `_`, and single spaces between words. COCO names stay as they are, for example `traffic light`. The type checks the form only; `labels[]` of the model manifest is the only list of names (G-E1, G-E2) |
 | `ImageLabel` | Label of a training image, in `label.rs` |
+| `Name` | Name of a camera, zone or person: 1 to 64 characters after the spaces at both ends are removed, and no control character; else `invalid_name`. JSON prints it without these spaces. In `names.rs`. The type checks the form; the store and the API check that it is unique (G-F4) |
 | `Percent` | 0 to 100, with fractions. In `settings.rs`. Not for load, which can be above 100 |
 | `NormPoint` | `{x, y}`, each 0.0 to 1.0 of the full image. Private fields, read methods |
 | `NormBox` | `{left, top, right, bottom}`, each 0.0 to 1.0, `left < right`, `top < bottom`, also after rounding to 6 decimals (A16, G-E3). Private fields, read methods |
 | `Detection` | `{label, score, box}` (S1-I32) |
 | `Tensor` | `f32` values and a shape, row-major. The product of the shape is the number of values: a dimension of 0 has no values, an empty shape is one value. NaN and infinite values are permitted; the decoder removes the row, and a vector with such a value is refused (G-E8) |
-| `Zone` | `{id, camera_id, kind, name, points[], inward?, facing_deg?, door_id?}`; `kind` = `door`, `approach`, `yard`, `window`, `fence`, `mask` (A23) |
+| `Zone` | `{id, camera_id, kind, name, points[], inward?, facing_deg?, door_id?}`; `kind` = `door`, `approach`, `yard`, `window`, `fence`, `mask` (A23). `name` is a `Name`. `inward`, for `fence` only: `left` or `right`, the side of a person who goes along the line in the image from the first point to the last; for a line from left to right, `right` is below the line (G-F1). `facing_deg`, for `window` only: 32-bit float, 0 or more and less than 360 (D-11, G-F5). `door_id`, for `approach` only. A field that the kind does not use is refused, and `null` counts as absent (G-F5). One value holds one zone, so the API checks `door_id` against the set (G-F11) |
 | `Mode` | `home`, `away`, `night` |
 | `EventKind` | `approach`, `fence_crossing`, `peeking` |
 | `Level` | `record_only` < `notify` < `urgent` |
