@@ -22,18 +22,18 @@ jobs:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
       # The toolchains of CHECK_T1 and CHECK_T0. The pins are those of t2.yml and release.yml.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22.16.0
 
       - name: Cache of the test programs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .devteam/cache/tools
           key: tools-${{ runner.os }}-${{ hashFiles('ci/tools.lock') }}
@@ -49,8 +49,8 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/bin"
           pushd "$RUNNER_TEMP"
-          curl -sSfLO "https://github.com/astral-sh/uv/releases/download/0.12.6/$UV.tar.gz"
-          curl -sSfLO "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/$NEXTEST.tar.gz"
+          curl -sSfLO --retry 3 "https://github.com/astral-sh/uv/releases/download/0.12.6/$UV.tar.gz"
+          curl -sSfLO --retry 3 "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/$NEXTEST.tar.gz"
           printf '%s  %s.tar.gz\n' "$UV_SHA256" "$UV" "$NEXTEST_SHA256" "$NEXTEST" | sha256sum -c -
           tar -xzf "$UV.tar.gz" -C bin --strip-components=1 "$UV/uv"
           tar -xzf "$NEXTEST.tar.gz" -C bin
@@ -73,18 +73,18 @@ jobs:
     if: github.event_name != 'schedule' && startsWith(github.ref_name, 'integration/')
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
       # The toolchains of CHECK_T1 and CHECK_T0. The pins are those of t2.yml and release.yml.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22.16.0
 
       - name: Cache of the test programs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .devteam/cache/tools
           key: tools-${{ runner.os }}-${{ hashFiles('ci/tools.lock') }}
@@ -100,8 +100,8 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/bin"
           pushd "$RUNNER_TEMP"
-          curl -sSfLO "https://github.com/astral-sh/uv/releases/download/0.12.6/$UV.tar.gz"
-          curl -sSfLO "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/$NEXTEST.tar.gz"
+          curl -sSfLO --retry 3 "https://github.com/astral-sh/uv/releases/download/0.12.6/$UV.tar.gz"
+          curl -sSfLO --retry 3 "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/$NEXTEST.tar.gz"
           printf '%s  %s.tar.gz\n' "$UV_SHA256" "$UV" "$NEXTEST_SHA256" "$NEXTEST" | sha256sum -c -
           tar -xzf "$UV.tar.gz" -C bin --strip-components=1 "$UV/uv"
           tar -xzf "$NEXTEST.tar.gz" -C bin
@@ -143,17 +143,17 @@ jobs:
     # Never a self-hosted runner: the repository is public (D14).
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22.16.0
 
       - name: Cache of the test programs
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .devteam/cache/tools
           key: tools-${{ runner.os }}-${{ hashFiles('ci/tools.lock') }}
@@ -172,7 +172,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin"
           pushd "$RUNNER_TEMP"
           get() { # <release URL> <name> <sha256> <tar option>...
-            curl -sSfLO "$1/$2.tar.gz"
+            curl -sSfLO --retry 3 "$1/$2.tar.gz"
             echo "$3  $2.tar.gz" | sha256sum -c -
             tar -xzf "$2.tar.gz" -C bin "${@:4}"
           }
@@ -190,7 +190,7 @@ jobs:
 
       - name: Keep the results (G-27)
         if: success() || failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: t3-results
           path: target/t3/
