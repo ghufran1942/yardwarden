@@ -1,6 +1,6 @@
 # Architecture: my-feature
 
-`D-n` is a design decision of this file. `D0` to `D17`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20`, `G-F1` to `G-F11` and `G-G1` to `G-G20` are entries of `decisions.md`.
+`D-n` is a design decision of this file. `D0` to `D18`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20`, `G-F1` to `G-F11`, `G-G1` to `G-G20` and `G-H1` to `G-H18` are entries of `decisions.md`.
 "Start value" has the meaning that `decisions.md` gives it.
 
 ## Scope
@@ -112,7 +112,7 @@ No interface exists before this design, so no caller observes a present behaviou
 | --- | --- |
 | `CameraId`, `DeviceId`, `UserId`, `ZoneId`, `ModelId`, `JobId` | UUID. `kit::ids` makes version 7. Input: each text form of `uuid` 1.30.0, with any version. Output: lower case with hyphens. Code compares IDs as values, never as text; a path and a topic have the printed form (G-E5). All are in `ids.rs` |
 | `EventId` | UUID version 8 from the first 16 bytes of SHA-256 of `camera_id|track_number`. `EventId::for_track(camera, number as an instant)` makes it (D-8, G-G13) |
-| `TrackId` | Camera and number. The number is signed, 64 bits. JSON, topics and the database have one text: `<camera_id>_<number>`, with the number in decimal form. Another text gives `invalid_id` (G-G11). D-8 gives the value of the number |
+| `TrackId` | Camera and number. The number is signed, 64 bits. JSON, topics and the database have one text: `<camera_id>_<number>`, with the number in decimal form. Another text gives `invalid_id` (G-G11), also a number with `+`, with a zero in front, or `-0` (G-H8). D-8 gives the value of the number |
 | `Track` | One object in one frame: `{track, box, label, score}`, with `track` as the text of `TrackId`. It has no path, no speed and no zones. The tracker has the start, the last seen time and the last full box. `RuleEngine` has the path and the rule times (G-G14, G-G15) |
 | `Head` | `{track, nose, left_eye, right_eye, left_ear, right_ear}`. Each point is `{point {x, y}, score}` in values of the full image, or `null`. In `track.rs` |
 | `Instant` | Signed 64-bit UTC microseconds. JSON: integer. `since(self, earlier) -> Option<Seconds>`; `None` when `earlier` is later |
@@ -134,7 +134,7 @@ No interface exists before this design, so no caller observes a present behaviou
 | `EventKind` | `approach`, `fence_crossing`, `peeking` |
 | `Event`, `Trigger`, `EventState`, `PathPoint` | The table "Event" below. In `event.rs` (G-G17) |
 | `Level` | `record_only` < `notify` < `urgent` |
-| `Problem` | RFC 9457 object plus `fields[]`. `read_json(input)` reads all JSON input from bytes and gives the code of each fault, by "Codes of JSON errors" in `requirements.md` (G-E4, G-G1). It looks at the input when the `serde_json` error does not show the difference. A `Problem` is also read from JSON; a `type` that is not an address of the platform is refused (G-G8) |
+| `Problem` | RFC 9457 object plus `fields[]`. `read_json(input)` reads all JSON input from bytes and gives the code of each fault, by "Codes of JSON errors" in `requirements.md` (G-E4, G-G1). It looks at the input when the `serde_json` error does not show the difference. A `Problem` is also read from JSON; a `type` that is not an address of the platform or has no code is refused with `invalid_type` (G-G8). The reader accepts each code that is not empty, a `title` that does not agree with the code, and a `status` from 0 to 65535. The status of the HTTP answer counts (G-H6) |
 | `Secret<T>` | `Debug`, `Display` and JSON give `[redacted]`. JSON is read but not written, so a value that is stored as JSON is lost (ST-29) |
 
 The text of each value error of `yw-types` that has a `Problem` code starts with `<code>: `. The errors of `Tensor`, `Secret` and the ID text have no code in their text. `six_decimals` in `geometry.rs` is the only rule for 6 decimals; `Score` and `Percent` use it.
@@ -143,23 +143,27 @@ The text of each value error of `yw-types` that has a `Problem` code starts with
 
 | Field | Form |
 | --- | --- |
-| `id`, `camera_id` | Come from `track` |
+| `id`, `camera_id` | Come from `track`. When read: another value gives `invalid_event`, an absent one `missing_field` (G-H9) |
 | `track` | Text of `TrackId` |
-| `revision` | Whole number from 1. Rises by 1 at each new trigger and at the close |
-| `start` | Time of the first trigger. The recorder has only 10 s in memory before it (S1-C42) |
+| `revision` | Whole number from 1 to 4294967295 (G-H11). Rises by 1 at each new trigger and at the close |
+| `start` | Time of the first trigger. When read: another value gives `invalid_event`, an absent one `missing_field` (G-H9). The recorder has only 10 s in memory before it (S1-C42) |
 | `end` | `null` while the event is open; then the time of the last frame with the person (R-038) |
 | `triggers[]` | `{kind, at, zone, score, reason}`, in time order, each kind one time, one at least. `zone` is a `ZoneRef`. `score` is the score of the person in the trigger frame |
 | `path[]` | `{at, box}`, 100 points at most, in time order, from the start of the track |
 
 - The state is `closed` when `end` has a value, else `open`.
 - The reason of the event is the sentences of its triggers with a space between them.
-- Bad parts give `invalid_event`.
+- A bad part gives its own code, for example `out_of_range` for a score and `invalid_id` for a track. `invalid_event` is for parts that are good alone and do not make an event: a wrong order, a kind two times, a wrong number of triggers or path points, revision 0, or parts that do not agree (G-H12).
+- Two triggers can have the same time, and also two path points. The path is not compared with `end`, the triggers or the start of the track (G-H10).
+- The API adds the saved state, the mark and the time of the image deletion to its answers; `Event` does not have them (G-H15).
 - The feet of a path point are the bottom centre of `box`. When the feet are hidden, `box` has the estimated bottom.
 - Path (start values): a new point after 0.2 s at least. At 100 points, each second point goes and the interval doubles.
 
 ### Bus messages (MQTT 5, JSON, UTF-8)
 
-Prefix `yw/v1/`. Each message is one JSON object with `schema`, `at` (`Instant`), `device` and the fields of its topic. `schema` is 1. A change that an old reader cannot read gets a new number. Consumers ignore unknown fields.
+Prefix `yw/v1/`. Each message is one JSON object with `schema`, `at` (`Instant`), `device` and the fields of its topic. `schema` is 1. A change that an old reader cannot read gets a new number, and a reader refuses each other number with `unknown_value` (G-H2). Consumers ignore unknown fields.
+
+`Message<T>` has private fields. `Message::new(at, device, body)` sets `schema` to 1. Read methods: `schema()`, `at()`, `device()`, `body()` (G-H3). No body `T` has a field `schema`, `at` or `device` at its top level; below the top level these names are permitted (G-H4).
 
 | Topic | From -> to | QoS | Retained | Payload fields |
 | --- | --- | --- | --- | --- |
@@ -185,14 +189,16 @@ Messages of the pipeline (`msg.rs`):
 
 | Message | Fields |
 | --- | --- |
-| `DetectionsMessage` | `frame_time`; `model` (`ModelId`); `full_frame`; `detections[]` (`Detection`); `heads[]` (`Head`), empty with no pose model. `heads[]` has the points, not an angle; the engine computes the angle |
-| `TracksMessage` | `frame_time`; `tracks[] {track, box, label, score, zones[]}`, each zone a `ZoneRef` |
-| `EventMessage` | `event`, `camera`, `state`, `revision`, `kinds[]`, `start`, `end`, `reason`, `track` |
+| `DetectionsMessage` | `frame_time`; `model` (`ModelId`); `full_frame`, `true` when the model ran on the full frame, else `false`; `detections[]` (`Detection`); `heads[]` (`Head`), empty with no pose model. `heads[]` has the points, not an angle; the engine computes the angle |
+| `TracksMessage` | `frame_time`; `tracks[]` (`ZonedTrack`). `ZonedTrack` is `{track: Track, zones: Vec<ZoneRef>}`; in JSON the fields of `Track` and `zones` are in one object |
+| `EventMessage` | `event`, `camera`, `state`, `revision`, `kinds[]` in the order of the triggers, `start`, `end` (`null` for an open event), `reason` (`Event::reason()`), `track` |
 
+- The three messages are bodies `T` of `Message<T>`. Their fields are public. They have no constructor and no check between fields.
 - The engine sends one tracks message for each detections message, also with an empty list.
 - `tracks[]` has only the tracks that this frame shows (S8-X03). The motion service keeps the region of a track for 2 s after its last message (S1-C52, D-9).
 - `{service}` in a topic is one of a fixed list of eleven names, the folder names in `services/`.
-- `Topic` is read from its text, because the messages do not name the camera. `TopicFilter` has one value for each row of the topic table, with `+` in place of each ID.
+- `Topic` is read from its text with `FromStr`, because the messages do not name the camera. Only the printed form is read. An ID in another form, another prefix or an unknown name gives `TopicError::UnknownTopic` with the code `unknown_topic`.
+- `TopicFilter` has the variant names of `Topic` with no ID. `accepts(&Topic)` tells if a topic agrees. `Display` gives the text with `+` in place of each ID. It is not read from text.
 
 ### Frame bus
 
@@ -241,9 +247,12 @@ pub fn register(registry: &mut Registry);   // one for each adapter crate
 
 | Item | Form | Step |
 | --- | --- | --- |
-| `Clock` | `system()`, `set(at)`; `now()`, `monotonic()`, `sleep(duration)`; `advance(duration)` for a set clock | K23 |
-| `kit::ids::new_uuid(&Clock)` | UUID version 7. The caller puts it in the ID type | K23 |
-| `Bus` | `local()`; `publish(&Topic, &Message<T>)`; `subscribe(TopicFilter)` gives a `Subscription`; `next()` gives `Received {topic, payload}`; `Received::read()` uses `read_json`. The local bus drops no message | K24, K25 |
+| `Clock` | `system()`, `set(at)`. `Clone`, and the copies have one time. `now()` gives an `Instant`. `monotonic()` gives a `std::time::Duration` from the start of the clock, 0 for a new set clock. `sleep(Duration)` is async. `advance(Duration)` moves `now()` and `monotonic()` of a set clock and ends each sleep whose time has come; it does nothing on a system clock | K23 |
+| `kit::ids::new_uuid(&Clock)` | `Uuid` of version 7. Its time is `now()` in milliseconds; a time before 1970 counts as 0. Two IDs of one time are different. The crate `uuid` makes the random part (ST-41). The caller puts it in the ID type | K23 |
+| `Bus` | `local()`. `Clone`. `publish(&Topic, &Message<T>)` and `subscribe(TopicFilter)`, which gives a `Subscription`, are async and give a `Result` with `BusError`. The local bus drops no message. A message with no subscriber is no error | K24 |
+| `Subscription` | `next()` is async and gives `Option<Received>`: `None` when all copies of the `Bus` are gone and no message waits. Each subscription gets each message that its filter accepts, in the order of `publish` | K24 |
+| `Received` | `topic()`, `payload()`, `read::<T>()`. `read()` gives the `Problem` of `read_json` with no change and no topic. The service that reads the message counts it and logs the code with `topic()` (G-H5) | K24 |
+| Kept messages of the local bus | Only a topic with `retained()` is kept, the last message for each topic. A new subscription gets the kept messages that its filter accepts before each new message, in the order of the topic text. `Received` does not show that a message was kept | K25 |
 | `Frame` | `{camera, frame_time, width, height, format, regions, full_frame, pixels}`. The writer adds `seq` and `handle` for the header | K26 |
 | `FrameWriter`, `FrameReader` | `bind(path)`, `send(&Frame)`, `dropped()`; `connect(path)`, `next()`. A frame holds its slot until it is dropped | K29 |
 | `ModelArtifact` | `{id, file, family, width, height, outputs[], labels[], score_low}` | A20 |
@@ -286,6 +295,8 @@ Base `/api/v1`. JSON. Session cookie `yw_session` or `Authorization: Bearer`. Li
 | `/evidence/key` | GET | public |
 | `/internal/v1/{segments,motion-levels,settings,devices,saves,people,vectors}` | GET, POST | device token |
 
+`/events`, `/events/{id}` (G-H15): an answer has the fields of `Event` and also `saved_at`, `mark` and `images_deleted_at`, each `null` when not set. The two times are `Instant`. `mark` is `correct` or `false_alert`; the last mark wins. A second save or a second delete does not change its time.
+
 `/alerts/subscriptions` (D-58): `GET` gives the public key of the platform (R-428). `POST {endpoint, keys {p256dh, auth}, replaces?}` saves the subscription of the browser for the signed-in user; answer 204. `endpoint` is an `https` address. `replaces` is the last address that this browser sent, when it differs from `endpoint`.
 
 Detection service, device token: `POST /infer/v1/regions` with JPEG parts and a JSON header; answer: `Detection` list for each part (S1-I13).
@@ -318,7 +329,7 @@ Listeners of each service (D-46). A route with a device token answers 404 on the
 | Broker, internal | port 1883 | MQTT | none | no; on a Mac on the loopback address |
 | Broker, device | port 8883 | MQTT | TLS with both certificates | in `deploy/devices.yml`, on `YW_BIND` |
 
-Kit functions of `crypto` that other crates call: `random_bytes` (the only source of random numbers, ST-41), `create_ca`, `create_device_key`, `sign_device` (D-36). `tls` has `JoinCode` (D-49). `log::capture` gives the log text of a test (ST-30).
+Kit functions of `crypto` that other crates call: `random_bytes` (the only source of random numbers, with the exceptions of ST-41), `create_ca`, `create_device_key`, `sign_device` (D-36). `tls` has `JoinCode` (D-49). `log::capture` gives the log text of a test (ST-30).
 
 Join code and pairing code: 42 characters of base32 (RFC 4648, no padding). The 26 bytes are the one-time secret (10 bytes) and the first 16 bytes of the SHA-256 of the hub CA certificate in DER form.
 
@@ -344,7 +355,7 @@ One schema for SQLite and PostgreSQL. Instants are `BIGINT` microseconds. IDs ar
 | `0006_models.sql` | `models`, `model_files`, `labels`, `label_images`, `jobs`, `comparisons` |
 | `0007_enrich.sql` | `people`, `faces`, `plates`, `sounds`, `vectors`, `routines` |
 
-Columns of `0001_base.sql`. A landed migration never changes (ST-15), so S23 writes the columns that S03, S04, S05, S08 and H14 use also.
+Columns of `0001_base.sql`. A landed migration never changes (ST-15), so S23 writes the columns that S03, S04, S05, S08, H14 and H15 use also.
 
 | Table | Columns |
 | --- | --- |
@@ -352,12 +363,13 @@ Columns of `0001_base.sql`. A landed migration never changes (ST-15), so S23 wri
 | `devices` | `id` key, `name`, `name_key` unique, `joined_us`, `report` JSON or null, `report_us` or null |
 | `cameras` | `id` key, `name`, `name_key` unique, `settings` JSON with no secret, `password` encrypted text or null, `created_us` |
 | `zones` | `id` key, `camera_id` references `cameras`, `ON DELETE CASCADE`, `name_key`, `position`, `zone` JSON; unique (`camera_id`, `name_key`) |
-| `events` | `id` key, `camera_id`, `track`, `revision`, `start_us`, `end_us` or null, `path` JSON, `saved_us` or null, `mark` or null. Indexes (`start_us`, `id`) and (`camera_id`, `start_us`) |
+| `events` | `id` key, `camera_id`, `track`, `revision`, `start_us`, `end_us` or null, `path` JSON, `saved_us` or null, `mark` or null, `images_deleted_us` or null. Indexes (`start_us`, `id`) and (`camera_id`, `start_us`) |
 | `event_triggers` | `event_id` references `events`, `ON DELETE CASCADE`, `kind`, `at_us`, `zone` JSON, `score`, `reason`; key (`event_id`, `kind`) |
 
 - Types: `TEXT`, `BIGINT`, `DOUBLE PRECISION`. `name_key` is the name in lower case. A zone name is unique for its camera.
 - `events.camera_id` has no foreign key: an event stays after its camera is deleted, and `skeleton` saves no camera.
-- `save_event` writes only a higher revision, and never changes `saved_us` or `mark`.
+- `save_event` writes only a higher revision, and never changes `saved_us`, `mark` or `images_deleted_us` (G-H14).
+- `saves.rs` writes these three columns. `mark_images_deleted(event, at)` sets the time of the image deletion. `user_state(event)` gives `{saved_at, mark, images_deleted_at}` (G-H16).
 
 ### Files
 
