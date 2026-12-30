@@ -19,17 +19,16 @@ T1_BUDGET=600
 # T0_PARALLEL=4
 # Environment for every check and Proof run, one NAME=value per line; may use
 # $DEVTEAM_SLOT (t0.1, t1.2, ...), $DEVTEAM_CACHE (.devteam/cache) and $HOME.
-# Share build output across worktrees instead of one build per worktree. Rust:
-# BUILD_ENV='RUSTC_WRAPPER=sccache
-# CARGO_INCREMENTAL=0
-# CARGO_TARGET_DIR=$DEVTEAM_CACHE/target-$DEVTEAM_SLOT'
+# Each checkout builds in its own folder target/ (ST-66). Cargo compares file
+# times only, so a shared folder can give the build of another checkout. Set no
+# CARGO_TARGET_DIR: ci/check.sh files refuses one outside the checkout. The
+# worktrees share the compiler cache of sccache.
 # YW_TOOLS: the test programs of ci/tools.lock (G-17). `bash ci/tools.sh` gets them.
 # sccache (G-36) must be installed where check.sh runs. CARGO_INCREMENTAL=0:
 # sccache does not cache incremental builds. Do not set SCCACHE_BASEDIRS: it can
 # mix the paths of two worktrees.
 BUILD_ENV='RUSTC_WRAPPER=sccache
 CARGO_INCREMENTAL=0
-CARGO_TARGET_DIR=$DEVTEAM_CACHE/target-$DEVTEAM_SLOT
 YW_TOOLS=$DEVTEAM_CACHE/tools'
 # Retry a failing check once; a pass on retry is logged as flaky.
 FLAKY_RETRY=1

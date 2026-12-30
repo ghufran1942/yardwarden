@@ -14,8 +14,8 @@ use serde_json::Value;
 
 /// The folder of the workspace that the test runs in.
 ///
-/// It is read at run time: worktrees share a build folder, so a path from the
-/// compile step can name another worktree.
+/// It is read at run time: a path from the compile step is wrong when a build
+/// folder moves or is copied with its checkout.
 ///
 /// # Errors
 ///

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Checks of the repository. Usage: bash ci/check.sh <files|t0|t1>
-#   files  each file has a check, no conflict markers, settings files parse,
+#   files  CARGO_TARGET_DIR is not a folder outside the checkout (ST-66), each
+#          file has a check, no conflict markers, settings files parse,
 #          shell scripts pass shellcheck and shfmt, workflow files pass actionlint,
 #          the release gate passes its self-test (G-32)
 #   t0     files, then the Rust crates of $DEVTEAM_CHANGED, the crates that
@@ -85,6 +86,16 @@ check_files() {
   local f
   local shell=() data=() yaml=() workflows=()
   rc=0
+  # Cargo compares file times only, so a build folder that two checkouts use can
+  # give the build of the other one (ST-66).
+  if [ -n "${CARGO_TARGET_DIR:-}" ] && ! python3 -I -c '
+import os, sys
+
+root, target = os.path.realpath("."), os.path.realpath(sys.argv[1])
+sys.exit(os.path.commonpath([root, target]) != root)
+' "$CARGO_TARGET_DIR"; then
+    fail "CARGO_TARGET_DIR is a folder outside the checkout: $CARGO_TARGET_DIR"
+  fi
   git ls-files >/dev/null
   while IFS= read -r -d "" f; do
     [ -e "$f" ] || [ -L "$f" ] || continue
