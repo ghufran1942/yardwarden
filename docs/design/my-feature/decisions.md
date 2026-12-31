@@ -2031,7 +2031,7 @@ The architect made the choices G-L1 to G-L24. D0 to D18, A1 to A46 and the forms
 ### Rules for all forms below
 
 - `lib.rs` of `yw-api` has `pub mod` with no comment, so each file there keeps its first line `//! ...`. Without it Clippy refuses the crate (`missing_docs`). The other crates have the comment in `lib.rs`; their files can lose that line, as in the committed steps.
-- A module with nothing to start has `pub(crate) fn start(_parts: &Arc<Parts>, _tasks: &mut JoinSet<()>) {}`.
+- A module with nothing to start has `pub(crate) fn start(_parts: &Arc<Parts>, _tasks: &mut JoinSet<()>) {}`. Exceptions: the pure modules (G-I12), `host` and `persist` have no such function.
 - A helper in a test file gives a `Result` and has no `unwrap` and no `panic!`. G-I1, G-I8 and G-I14 hold.
 - A test of a service uses `#[tokio::test]` with one thread. The local bus loses a message that has no subscriber, so a test subscribes first, then starts the service, then calls `yield_now()` many times before it publishes.
 - "Closes a wait": the test moves the clock in small steps with `yield_now()` between them (G-I2). A wait for `spawn_blocking` also calls `std::thread::yield_now()`.
@@ -2160,7 +2160,7 @@ pub struct EventPlace { pub start: Instant, pub id: EventId }
 
 ### Forms: detection service
 
-**D15, `run.rs`**: `Parts {bus: Bus, clock: Clock, device: DeviceId, registry: Registry, frames: PathBuf, model: ModelArtifact}`; `frames` is the socket of the frame bus. No `Debug`. Empty `start` in `measure`, `overflow`, `pose`, `selftest`, `serve`; none in `host`, `group` and `share` (G-I12). Test as V11.
+**D15, `run.rs`**: `Parts {bus: Bus, clock: Clock, device: DeviceId, registry: Registry, frames: PathBuf, model: ModelArtifact}`; `frames` is the socket of the frame bus. No `Debug`. Empty `start` in `measure`, `overflow`, `pose`, `selftest`, `serve`; none in the pure modules `group` and `share` (G-I12), and none in `host`, which `run` calls. Test as V11.
 
 **D19, `host.rs`**
 
@@ -2424,7 +2424,7 @@ H53 is the largest one: about 300 of its lines are `docs/api/events.json`.
 | File | Change |
 | --- | --- |
 | `standards.md` | No change |
-| `architecture.md` | "Rust interfaces of `skeleton`": the forms of S22 to S29, V11, V12, M10, M11, D15 to D19, E13 to E16, H50 to H55; the rows "`start(parts: Parts)` of a service" (API: `&Arc<Parts>`) and "Fields of `Parts`" (detection: the socket path); the rows of `sys.rs`, `CpuInference`, `CpuDecode`, "Time of a decoded frame". "Frame bus": G-L12. "Adapter traits": G-L13 |
+| `architecture.md` | D-42: `host` and `persist`. "Rust interfaces of `skeleton`": the forms of S22 to S29, V11, V12, M10, M11, D15 to D19, E13 to E16, H50 to H55; the rows "`start(parts: Parts)` of a service" (API: `&Arc<Parts>`) and "Fields of `Parts`" (detection: the socket path); the rows of `sys.rs`, `CpuInference`, `CpuDecode`, "Time of a decoded frame". "Frame bus": G-L12. "Adapter traits": G-L13 |
 | `requirements.md` | The rows of "New and changed requirements" |
 | `guardrails.md` | No change |
 | `plan.md` | The changed rows, a note that points to the forms of this revision, the notes of later chains, and the output of `chains.sh` under Waves |
