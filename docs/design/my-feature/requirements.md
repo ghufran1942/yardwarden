@@ -48,7 +48,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-034 | The library must compute the head direction from the nose, eyes and ears. | A28, D-11, D-12 | Nose midway between both ears gives 0 degrees; nose at the right ear gives 90; ears with no nose and no eyes give 180; one face point only gives `not_visible`; tolerance 1 degree |
 | R-035 | Each rule must give the same result at each frame rate. | S1-R210 | The approach, fence and peeking samples at 5, 15 and 30 frames per second give triggers whose times differ by one frame interval at most |
 | R-036 | Each rule time must be a setting with the S1 value as default. | S1-R239 | With approach time 3.0 s, the path of 1.5 s gives no trigger; times below 0.1 s and above 600 s give `out_of_range` |
-| R-037 | One visit of one person must be one event with one trigger row for each kind that became true. | S1-R13, S1-C43, D-7 | A path that approaches the door and then crosses the fence gives one event with kinds `approach`, `fence_crossing`; the same rule true two times gives one row |
+| R-037 | One visit of one person must be one event with one trigger row for each kind that became true. | S1-R13, S1-C43, D-7, G-N4 | A path that approaches the door and then crosses the fence gives one event with kinds `approach`, `fence_crossing`; the same rule true two times gives one row |
 | R-038 | An event must close when the person left and did not return in 30 seconds. | S1-C44 | The last frame at 100 s gives a close at 130 s with `end` 100 s; a return at 129 s keeps it open |
 | R-039 | Each trigger must have a reason in one sentence, and the reason of an event must be the sentences of its triggers. | S1-R42, S1-R267, G-G17, G-M6 | Each sentence of "Sentences of the triggers" below, with the time from the entry into the zone to the trigger; 1.5 s gives "1 second". Two triggers give two sentences in the order of their time, with one space between them. Each hit gives one event with its sentence |
 | R-040 | The level must follow the S1 table for the kind and the mode. | S1-I49, S1-I50, S1-I51 | The nine pairs give: approach `record_only`, `notify`, `notify`; fence crossing and peeking `notify`, `urgent`, `urgent` for home, away, night |
@@ -141,9 +141,9 @@ Sentences of the triggers (R-039):
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-150 | The store must create and update its schema at the start. | S1-R131, A4, G-L3, G-M2 | An empty database gets all migrations; a second start changes nothing; a newer schema than the program gives `schema_too_new`; two starts at the same time give one schema |
+| R-150 | The store must create and update its schema at the start. | S1-R131, A4, G-L3, G-M2, G-N3 | An empty database gets all migrations; a second start changes nothing; a newer schema than the program gives `schema_too_new`; two starts at the same time give one schema |
 | R-151 | The store must run on SQLite and on PostgreSQL. | S1-R131, S1-I66, A4 | The same test set passes on both |
-| R-152 | An event save must be complete before the call returns. | S1-R34, S1-R167 | After the call, a new connection reads the event with its reason; a failed write returns an error and leaves no part |
+| R-152 | An event save must be complete before the call returns. | S1-R34, S1-R167, G-N4 | After the call, a new connection reads the event with its reason; a failed write returns an error and leaves no part; triggers of one time are read in the order of the names of their kinds |
 | R-153 | The store must keep event revisions and trigger rows with no copy. | S1-X48, ST-36 | The same event revision two times gives one event; an older revision after a newer one changes nothing |
 | R-154 | The store must keep an index of recording files that ignores a repeat. | S1-R117, S1-R56 | The same file name two times gives one row; a query for a camera and period gives the files in time order |
 | R-155 | The store must keep motion levels for as long as the video. | S1-R233, S1-C61 | When the last file of a period is deleted, its levels go; levels with video stay |
@@ -528,7 +528,7 @@ A row above wins over this table.
 | Status for errors | Shape 400, value 422, state conflict 409, not known or not permitted to know 404, too large 413, wrong type of content 415 |
 | Codes of JSON errors | The table below. A row above wins, for example `invalid_zone` for a zone |
 | Ordering | Lists go from the newest to the oldest by time. Timelines, tracks and files go from the oldest to the newest |
-| Ties | Equal times are ordered by ID, in rising text order |
+| Ties | Equal times are ordered by ID, in rising text order. Triggers of one event have no ID: equal times are ordered by the name of the kind |
 | Empty and missing input | An empty list gives an empty result and no error. A missing necessary field gives `missing_field`. An empty text counts as missing; a text of spaces only does not, except where a row removes the spaces (R-016) (G-H13). A label, an ID or a name (R-016) that is empty gives its own code, and a field with a fixed list gives `unknown_value` (G-G1). A missing optional field gets its default. `null` counts as missing |
 | Absent object | 404 `not_found` with the ID in its printed form. A delete of an absent object gives 404. Bad ID text in a path gives 404 `not_found`, and `detail` does not have the text |
 | Non-finite numbers | NaN and infinite values are refused with `out_of_range` at each boundary. Exception: a tensor accepts them, and its reader removes the row (G-E8). JSON has no such value; `1e999` gives `invalid_json` |
@@ -607,7 +607,7 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-032, R-033 | no window area: never true | NaN angle counts as not visible | 45 degrees is true; 359 and 1 degree differ by 2 | true again: no new row | both timers end in one frame: the reason of the visible head | n/a | n/a | the 3 s may have gaps below 0.5 s | rule off: never true |
 | R-034 | no points: `not_visible` | D | confidence exactly 0.5 counts | n/a | n/a | n/a | n/a | n/a | n/a |
 | R-036 | 0 refused | D | 0.1 and 600 permitted | n/a | n/a | n/a | n/a | tenth of a second | n/a |
-| R-037, R-038 | n/a | n/a | return at exactly 30 s: open | D | triggers in time order | n/a | n/a | D | same in all modes |
+| R-037, R-038 | n/a | n/a | return at exactly 30 s: open | D | triggers in time order, equal times by the name of the kind | n/a | n/a | D | same in all modes |
 | R-039 | duration below 1 s: "less than 1 second" | n/a | 1 gives "1 second"; exactly 120 s: seconds; above 120 s: minutes | n/a | sentences in the order of the triggers | n/a | n/a | whole seconds, rounded down | n/a |
 | R-040, R-041, R-042 | no trigger: `record_only` | n/a | lowest level stays | n/a | n/a | n/a | n/a | the mode at the trigger time | nine pairs |
 | R-043, R-044 | no schedule: mode stays | start equal to end: `invalid_schedule` | 24 h at most | overlapping rows: `schedule_overlap` | change at the same minute: the schedule | n/a | n/a | local time; a time that does not exist moves to the next one that does | all modes |
@@ -633,7 +633,7 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-146, R-148 | empty code: `missing_field` | wrong character: `invalid_join_code` | 41 and 43 characters: `invalid_join_code` | same code, same parts | n/a | server away: tried again with the waits of R-130 until the code ends | upper and lower case, spaces, `-` | n/a | agent and worker |
 | R-147 | n/a | D | the end time is exclusive | second open: the later end time | n/a | an open call at the end time finishes | n/a | set clock | join and worker listener |
 | R-149 | absent or empty setting: its default | bad address: exit 2 with the code | n/a | second signal: no effect | n/a | broker away: the program tries again (R-130), and a signal stops it with exit 0 | n/a | n/a | twelve programs |
-| R-150, R-151 | empty database | file that is not a database: `database_error`, and the file does not change | n/a | second start: no change | migrations in number order | a failed migration rolls back | n/a | n/a | SQLite and PostgreSQL |
+| R-150, R-151 | empty database | file that is not a database: `database_error`, and the file does not change | write lock of the SQLite file held by another program for more than 5 s: `database_error` | second start: no change | migrations in number order | a failed migration rolls back | n/a | n/a | SQLite and PostgreSQL |
 | R-152, R-153 | event with no trigger refused | D | reason 1,000 characters | D | revisions rise | D | quotes and `%` in names are kept | microseconds kept | both databases |
 | R-154, R-155, R-161 | no rows: empty list | end before start: `out_of_range` | D | D | oldest first | D | n/a | a file that overlaps the period border is in | both databases |
 | R-156, R-157, R-162 | nothing to delete: 0 | n/a | exactly 90 and 365 days stay | D | oldest first, groups of 1,000 | a stop continues at the next run | n/a | age from the event end | both databases |
