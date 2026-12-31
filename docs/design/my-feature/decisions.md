@@ -2445,7 +2445,7 @@ The architect made the choices G-M1 to G-M12. D0 to D18, A1 to A46 and the forms
 | G-M6 | R05 hit with no sentence | R08, R09 and R11 each add their sentence to `reason.rs` and `Person::event` in the same step as the rule. After R11 no kind gives `None`. `rules-peek` comes after `rules-fence`. | A hit is then never on `dev` without its event. The two chains cannot change `engine.rs` at the same time. | R-039; R08, R09, R11, R13 |
 | G-M7 | F01 form | The text of F01 below. | The code is the rule. | `Letterbox` row, R-080; T07, T08 |
 | G-M8 | R23 form | The text of R23 below. | The code is the rule. | `assign` row |
-| G-M9 | R31, G-G12 | The number is the time of the first frame, or the last number of this camera plus 1 when that is higher. This replaces "the next free higher number" in G-G12 and D-8. | Revision 11 and the code. The numbers then always rise. | G-G12, D-8 |
+| G-M9 | R31, G-G12 | The number is the time of the first frame, or the last number of this camera plus 1 when that is higher. This replaces "the next free higher number" in G-G12 and D-8. | Revision 11 and the code. The numbers then always rise. | G-G12, D-8, R-024 |
 | G-M10 | R24, R25 form | The text of R24 and R25 below. | The code is the rule. | `Seen`, `Tracker` rows |
 | G-M11 | R27 to R30 form | The text of R27 to R30 below. | The code is the rule. | `Moment`, `Approach`, `RuleEngine` rows |
 | G-M12 | M12, X15 Uses | The names in "Plan rows". | The steps read them. | M12, X15 |
@@ -2582,6 +2582,7 @@ No row is new.
 
 | Row | Change |
 | --- | --- |
+| R-024 | Source: add G-M9. Edge case of "R-022, R-024": "time not above the last number of the camera: the last number plus 1" in place of "the next free higher number" |
 | R-026 | Source: add G-M5. Edge case: "first box already cut: it counts as the full box, `estimated` false, box bottom used" |
 | R-029 | Source: add G-M1. Check: add "a person who goes back for 0.5 s or more and then walks to the door gets a trigger 1.5 s after the turn, tolerance 0.3 s, also when the person is never as near as before" |
 | R-039 | Source: add G-M6. Check: add "each hit gives one event with its sentence" |
