@@ -1994,3 +1994,437 @@ The parts were tested together one time: the clip, the scaling to 160 x 160, `br
 | `requirements.md` | The rows of "New and changed requirements" |
 | `guardrails.md` | No change |
 | `plan.md` | The two new rows, the changed rows, the notes for testers of the forms above, the notes of later chains, and the output of `chains.sh` under Waves |
+
+## Revision 12: exact forms from the store to the pipeline test (2026-12-30)
+
+The architect made the choices G-L1 to G-L24. D0 to D18, A1 to A46 and the forms of Revision 11 for F01, F02, R22 to R30 and R03 do not change. No committed code changes and no step is new. "Tested" means a prototype on a scratch copy of 621f285 on a Mac: Clippy with `-D warnings`, rustfmt, the archtest and trial tests. In the prototype the clip `block.mp4` gives one event in `GET /events`.
+
+### Decisions
+
+| ID | Closes | Decision | Reason | Documents and steps |
+| --- | --- | --- | --- | --- |
+| G-L1 | S22 database library | `Db` holds a `sqlx::AnyPool`. `crates/store/Cargo.toml` gets the feature `any`. `Cargo.lock` does not change. | One SQL text then serves SQLite and PostgreSQL. Tested on both. | Rust interfaces; S22 |
+| G-L2 | S22, S23, S29 errors | `StoreError` has four variants with the codes below. | Tested. | Rust interfaces; S22, S23, S29, S27 |
+| G-L3 | S23 two starts at one time | For SQLite, one connection runs the migrations in a transaction that starts with `BEGIN IMMEDIATE`. The journal mode stays the default. PostgreSQL has its own lock. | SQLite has no lock for migrations. The mode WAL gave "database is locked" with two starts. Tested with 8 threads. | S23 |
+| G-L4 | S24 to S26 division | S24 saves only a new event. S25 adds the update. S27 reads one event and the open events. S26 adds the filters. | Each step then has one behaviour. | S24, S27, S25, S26 |
+| G-L5 | D15 `Parts` | The detection service gets the path of the socket, not a `FrameReader`. It connects again after 1, 2, 4, 8, then 10 s. | After an error a reader must be made again (G-J9). | Fields of `Parts`; D15, D17 |
+| G-L6 | H50 start | `start(&Arc<Parts>)` and `router(&Arc<Parts>)`. This differs from `start(parts: Parts)` of the other services. | The tasks and the routes use the same parts. | `start` of a service; H50 |
+| G-L7 | E15 order of save and message | One task takes the events from an unbounded queue, saves each until the store has it, then sends its message. | The rules must not wait for the store, and the order stays. Tested. | E15, E16 |
+| G-L8 | V12 addresses | Only `rtsp://`, `rtsps://` and `onvif://` are accepted. `${` in an address becomes `%24{`. All listeners are on 127.0.0.1. | go2rtc also reads addresses that start a program, and puts variables of the system in place of `${NAME}`. The second was seen with go2rtc 1.11.0. | R-180; V12 |
+| G-L9 | A33 password | FFmpeg gets only the address of go2rtc, `rtsp://<go2rtc host>:8554/{camera}_low`, which has no password. The camera address goes only into the go2rtc settings. | An argument is visible in the process list. | R-104; M12, V02, X06 |
+| G-L10 | G-K13 connect time | M11 logs the delay of the first frame. X06 decides by a rule: at most 1.0 s passes; more fails the test, and a replan adds a step. The limit is a start value. | X06 is the only step of its chain, so the rule must exist before it. | R-621; M11, X06 |
+| G-L11 | A31 jump of the stream time | The motion service opens a camera again when the delay of a frame differs by more than 5 s (start value) from the delay of the first frame. That frame is not sent. | This ends the row of 1-microsecond steps, and also corrects a camera clock that drifts. Tested with a jump. | R-240; M11 |
+| G-L12 | K33 | The line of an ignored `free` has the camera ID and the slot number, and no code. It has no limit. The line of a reader that cannot connect has no permanent test. | Only the detection service opens the socket, and its reader sends each `free` one time. The test would lower the file limit of the full process. | Frame bus; K33 |
+| G-L13 | A20 number of outputs | `run_tensor` must give exactly one tensor for each name of `outputs`. An adapter that cannot gives `Failed`. `run` does not check it. The host uses the first tensor; with none it gives `unsupported_layout`, and it ignores more. | `LoadedModel` does not know the artifact. The CPU adapter already does this. | R-014; A20, D16 |
+| G-L14 | A25 failed environment | A failed build gives `Unavailable` and one `warn` line. The library stays in the process. The same path can be tried again. A process must not try another path after this error; it starts again. | `ort` would use the first library with no message. Read in its source, not seen. Each process has one path (`default_library()`). | `sys.rs`; A25 |
+| G-L15 | A27 texts | The texts are in "Texts of the CPU adapter" below. A file that is there but cannot be opened gives `Unsupported`, "the file is not a model that ONNX Runtime can use". | The log line has the true reason. | R-103; A27 |
+| G-L16 | A27, R-273 | The thread limit is for each model. The detection service runs one model at a time on the CPU adapter. | One run then uses at most the core count minus 1 threads. | R-273; A27, D05, D13 |
+| G-L17 | A28 speed | Only the call of ONNX Runtime is timed, not the copy of the outputs. A failed run, and a run with a time of 0, keep the last speed. | The code does this. | R-100; A28 |
+| G-L18 | A30 | `register` always adds the CPU decoder. `open` gives `Unavailable` when FFmpeg is absent. `ffmpeg` in `PATH` must be the program, or a script that starts it with `exec`. Another script is not supported. | A trial with a script without `exec` stayed blocked after the stop of the script. | `CpuDecode`; A30 |
+| G-L19 | A31 values and cases | See "Times of decoded frames" below. A first frame with a negative time stays earlier than `start`. FFmpeg that writes no `showinfo` line costs 1 s for each frame and gives one `warn` line. | The differences between the frames stay correct. The arguments of A33 always ask for the line. | A31 |
+| G-L20 | H53, H55 query | `limit` and `cursor` are read as text. Empty means absent. Only the printed form of a cursor is accepted. | Each fault then gets its own code. Tested. | R-330; H53, H55 |
+| G-L21 | H50 refused requests | `ApiError` logs one `warn` line with `code` and `status` for a 4xx answer that is not 404 or 405, without the input. A 5xx answer logs `error` when it is made. | Row "Log" of Defaults. | H50 |
+| G-L22 | W32 errors in the page | `ApiError.code` is the last part of `type`. The page adds two codes: `no_connection` and `unknown_answer`. | The code selects the text (ST-55). Tested. | W32 |
+| G-L23 | D17, M11 log lines | A row of frames with the same kind of fault gives one line, until a frame has no fault. | A line for each frame would be a flood (G-K18). | M11, D17 |
+| G-L24 | X15, X16 clips | X15 uses `block.mp4`. X16 adds `still.mp4`, in which the block does not move. | Tested: one event, and no event. | X15, X16 |
+
+### Rules for all forms below
+
+- `lib.rs` of `yw-api` has `pub mod` with no comment, so each file there keeps its first line `//! ...`. Without it Clippy refuses the crate (`missing_docs`). The other crates have the comment in `lib.rs`; their files can lose that line, as in the committed steps.
+- A module with nothing to start has `pub(crate) fn start(_parts: &Arc<Parts>, _tasks: &mut JoinSet<()>) {}`.
+- A helper in a test file gives a `Result` and has no `unwrap` and no `panic!`. G-I1, G-I8 and G-I14 hold.
+- A test of a service uses `#[tokio::test]` with one thread. The local bus loses a message that has no subscriber, so a test subscribes first, then starts the service, then calls `yield_now()` many times before it publishes.
+- "Closes a wait": the test moves the clock in small steps with `yield_now()` between them (G-I2). A wait for `spawn_blocking` also calls `std::thread::yield_now()`.
+
+### Forms: store
+
+**S28, `tests/common/mod.rs`**: `pub async fn new_database() -> Result<(TempDir, Secret<String>), Box<dyn Error>>`. The folder must live as long as the test.
+
+| Case | Address |
+| --- | --- |
+| `YW_DB_URL` absent or empty | `sqlite://<folder>/test.db`; the file is not made |
+| `YW_DB_URL` set | That address, then `?` or `&`, then `options[search_path]=yw_test_<process ID>_<counter>` |
+
+- The counter is a static `AtomicU32`. A `PgConnection` first runs `SELECT set_config('yw.schema', $1, false)`, then one fixed `DO $$ BEGIN ... END $$` with `EXECUTE format('DROP SCHEMA IF EXISTS %I CASCADE', current_setting('yw.schema'))` and the same for `CREATE SCHEMA %I`. No SQL text is built (ST-17).
+- Test `own_database.rs`: two databases each make a table `own`; a second `CREATE TABLE own` in the first one fails. For SQLite the test opens the address with `?mode=rwc`. At this step the test uses `SqliteConnection` or `PgConnection`, because the feature `any` comes with S22.
+
+**S22, `src/db.rs`**
+
+```rust
+#[derive(Clone, Debug)]
+pub struct Db { pub(crate) pool: AnyPool }
+impl Db { pub async fn open(address: &Secret<String>) -> Result<Self, StoreError>; }
+```
+
+- `Cargo.toml`: `sqlx` features `["any", "migrate", "postgres", "runtime-tokio", "sqlite", "tls-rustls-aws-lc-rs"]`.
+- `open` calls `sqlx::any::install_default_drivers()`. For `sqlite:` it makes the file with `SqliteConnectOptions::create_if_missing(true)`, but not its folder. Then `AnyPool::connect`.
+- The type is `sqlx::AnyPool`; `sqlx::any::AnyPool` does not exist.
+- From S23 the future of `open` is not `Send`. Call it in `main` or in the test. For two calls at once use `tokio::join!`, not `tokio::spawn`.
+
+| `StoreError` | Code | Text | Step |
+| --- | --- | --- | --- |
+| `Database(#[from] sqlx::Error)` | `database_error` | "database_error: the database did not do the call" | S22 |
+| `Migration(#[source] MigrateError)` | `migration_failed` | "migration_failed: the schema of the database cannot be updated" | S23 |
+| `SchemaTooNew` | `schema_too_new` | "schema_too_new: the database is from a newer version of the program" | S29 |
+| `InvalidRow(Problem)` | `invalid_row` | "invalid_row: a row of the database does not have the necessary form" | S27 |
+
+`StoreError` has `Debug`, `thiserror::Error` and `pub const fn code(&self) -> &'static str`. It has no `Clone` and no `PartialEq`: a test compares `code()`.
+
+Tests of S22: the file is made and opened again; the copies of `Db` share the pool; an absent folder, `mysql://...` and a text that is no address give `database_error`, and the text of the error does not have the address.
+
+**S23, `src/db.rs` and `migrations/0001_base.sql`**
+
+- `Migrator::with_migrations(vec![Migration::new(1, "base".into(), MigrationType::Simple, SqlStr::from_static(include_str!("../migrations/0001_base.sql")), false)])` in a private function.
+- SQLite: `connection.begin_with("BEGIN IMMEDIATE")`, `migrator().run(&mut *transaction)`, `commit`, `close`, then the pool. PostgreSQL: `migrator().run(&pool)`.
+- `0001_base.sql.sha256` has the 64 characters of `shasum -a 256`.
+- All columns are `NOT NULL` except those marked "null".
+
+| Table | Columns |
+| --- | --- |
+| `settings` | `name TEXT PRIMARY KEY`, `value TEXT`, `revision BIGINT` |
+| `devices` | `id TEXT PRIMARY KEY`, `name TEXT`, `name_key TEXT UNIQUE`, `joined_us BIGINT`, `report TEXT` null, `report_us BIGINT` null |
+| `cameras` | `id TEXT PRIMARY KEY`, `name TEXT`, `name_key TEXT UNIQUE`, `settings TEXT`, `password TEXT` null, `created_us BIGINT` |
+| `zones` | `id TEXT PRIMARY KEY`, `camera_id TEXT REFERENCES cameras (id) ON DELETE CASCADE`, `name_key TEXT`, `position BIGINT`, `zone TEXT`, `UNIQUE (camera_id, name_key)` |
+| `events` | `id TEXT PRIMARY KEY`, `camera_id TEXT` with no foreign key, `track TEXT`, `revision BIGINT`, `start_us BIGINT`, `end_us BIGINT` null, `path TEXT`, `saved_us BIGINT` null, `mark TEXT` null, `images_deleted_us BIGINT` null |
+| `event_triggers` | `event_id TEXT REFERENCES events (id) ON DELETE CASCADE`, `kind TEXT`, `at_us BIGINT`, `zone TEXT`, `score DOUBLE PRECISION`, `reason TEXT`, `PRIMARY KEY (event_id, kind)` |
+
+Indexes: `events_by_start ON events (start_us, id)`, `events_by_camera ON events (camera_id, start_us)`.
+
+Tests of S23: an empty database gets all tables; a second `open` changes nothing (one row in `_sqlx_migrations`); two calls with `tokio::join!` both give `Ok`.
+
+**S29**: `impl From<MigrateError> for StoreError`: `MigrateError::VersionMissing(_)` gives `SchemaTooNew`, each other one gives `Migration`. Test: put a row with version 9999 into `_sqlx_migrations` (copy `success` and `checksum` of version 1, `execution_time` 0), then `open` gives `schema_too_new`.
+
+**S24, S27, S25, S26, `src/events.rs`**
+
+```rust
+pub async fn save_event(db: &Db, event: &Event) -> Result<(), StoreError>;              // S24, S25
+pub async fn find_event(db: &Db, id: EventId) -> Result<Option<Event>, StoreError>;     // S27
+pub async fn open_events(db: &Db) -> Result<Vec<Event>, StoreError>;                    // S27
+pub async fn list_events(db: &Db, query: &EventQuery) -> Result<Vec<Event>, StoreError>; // S26
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct EventQuery { pub camera: Option<CameraId>, pub from: Option<Instant>, pub to: Option<Instant>, pub after: Option<EventPlace>, pub limit: u32 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EventPlace { pub start: Instant, pub id: EventId }
+```
+
+| Step | Behaviour | Test cases |
+| --- | --- | --- |
+| S24 | One transaction. `INSERT INTO events ... ON CONFLICT (id) DO NOTHING`. Triggers only when a row was added, `ON CONFLICT (event_id, kind) DO NOTHING`. `zone` and `path` are JSON text, `kind` is its JSON name, `score` is `f64::from(Score)` | The rows are read with SQL on a new connection; the same save two times gives one event; with `event_triggers` renamed, the save gives `database_error` and `events` has no row. No assertion about a higher revision |
+| S27 | One `SELECT` constant with a join of the triggers, ordered by start (newest first), ID, trigger time, kind. A row becomes JSON and is read with `read_json::<Event>`. `open_events` gives the events of all cameras with `end_us` null | The event is equal to the saved one; an unknown ID gives `None`; two triggers stay in time order; an event with an end is not open; `path` set to `7` gives `invalid_row`. Test values have at most 6 decimals |
+| S25 | `ON CONFLICT (id) DO UPDATE SET revision, end_us, path ... WHERE events.revision < excluded.revision` | Revision 2 with an end and a second trigger replaces revision 1; revision 1 again changes nothing; `saved_us` and `mark` stay |
+| S26 | Filters in the subquery: `CAST($n AS TEXT) IS NULL OR camera_id = $n`, the same with `BIGINT` for times. `from` is included, `to` is not. `after`: `start_us < $5 OR (start_us = $5 AND id > $6)`. `ORDER BY start_us DESC, id LIMIT $8` in the subquery | Newest first; equal starts by rising ID; pages of 2 with `after` have no gap and no repeat; `from` and `to`; another camera gives an empty list; `limit` 0 gives an empty list; an event with two triggers counts as one |
+
+### Forms: stream service
+
+**V11**: `Parts {bus: Bus, clock: Clock}` (`Debug`), `pub fn start(parts: Parts) -> JoinSet<()>`. Empty `start` in `discover`, `go2rtc`, `probe`, `ptz`, `status`, `talk`, `times`. Test: `start`, then `shutdown().await`, then the set is empty.
+
+**V12, `go2rtc.rs`**: `CameraStreams {camera: CameraId, high: Secret<String>, low: Secret<String>}` (`Clone`, `Debug`); `settings(&[CameraStreams]) -> Result<Secret<String>, StreamError>`.
+
+```json
+{"api":{"listen":"127.0.0.1:1984"},"rtsp":{"listen":"127.0.0.1:8554"},"webrtc":{"listen":"127.0.0.1:8555"},"streams":{"<camera>_high":["<address>"],"<camera>_low":["<address>"]}}
+```
+
+`StreamError::UnsupportedAddress`: code `unsupported_address`, "unsupported_address: a camera address must start with rtsp://, rtsps:// or onvif://". Tests: two addresses with a password and `$` stay the same; `${HOME}` becomes `%24{HOME}`; `exec:` is refused, and the error has no part of the address; no camera gives `"streams": {}`.
+
+### Forms: motion service
+
+**M10, `run.rs`**
+
+- `Parts {bus: Bus, clock: Clock, device: DeviceId, registry: Registry, frames: FrameWriter, cameras: Vec<CameraInput>}`. No `Debug`, because `Registry` has none.
+- `CameraInput {camera: CameraId, source: StreamSource, width: u32, height: u32}` (`Clone`, `Debug`).
+- Empty `start` in `mask`, `probe`, `stills`. Test as V11, with no camera.
+
+**M11, `run.rs`**: one task for each camera, and one for the dropped frames.
+
+| Part | Form |
+| --- | --- |
+| Open | First decoder of the registry. `FrameSpec {start: clock.now(), format: Rgb24, ...}`. The adapter runs in `spawn_blocking` and gives its frames through `mpsc::channel(1)`. It ends when nobody takes them |
+| File | Each frame waits until the clock shows its time. The end of the file ends the task |
+| Address | Opened again after 1, 2, 4, 8, then 10 s. A stream with one frame or more starts at 1 s again |
+| Shift | Address only: `delay` = `clock.now()` minus the time of the frame. More than 5.0 s from the first delay ends this stream, before the frame is sent |
+| Dropped frames | Each 60 s the rise of `FrameWriter::dropped()` (G-K18) |
+
+| Log line | Level | Fields |
+| --- | --- | --- |
+| "the stream started" (address, first frame) | info | `camera`, `delay_s` |
+| "the stream ended" | info | `camera`, `sent` |
+| "the stream stopped" | warn | `camera`, `sent`, `code`, `reason` |
+| "the stream time left the clock" | warn | `camera`, `shift_s` |
+| "the decode thread stopped" | warn | `camera`, `sent`, `reason` |
+| "no adapter decodes video" | warn | `camera`, `code` = `unavailable` |
+| "a frame was not sent" (G-L23) | warn | `camera`, `code` |
+| "frames were dropped" | warn | `count`, `reason` = "the reader is slower than the camera" |
+
+- Manifests: `services/motion/Cargo.toml` gets the dev-dependency `tracing-subscriber = "0.3"`. `Cargo.lock` gets one line in the entry of `yw-motion`. `THIRD-PARTY-NOTICES.md` does not change.
+- Tests: `block.mp4` with start 5,000,000 gives frames 100,000 microseconds apart; a reader that waits 24 frames then gets newer frames, and the log has one line "frames were dropped" at the next minute; a fake adapter that gives `Unavailable` is opened at 0, 1, 3, 7, 15, 25 and 35 s; a fake adapter whose time jumps by 6 s is opened again with one shift line before it; `shutdown()` drops the frame source.
+
+### Forms: detection service
+
+**D15, `run.rs`**: `Parts {bus: Bus, clock: Clock, device: DeviceId, registry: Registry, frames: PathBuf, model: ModelArtifact}`; `frames` is the socket of the frame bus. No `Debug`. Empty `start` in `measure`, `overflow`, `pose`, `selftest`, `serve`; none in `host`, `group` and `share` (G-I12). Test as V11.
+
+**D19, `host.rs`**
+
+- `RegionInput::new(frame: &Frame, region: Option<&NormBox>, input: ImageSize) -> Result<Self, HostError>`; `None` is the full frame. `tensor(&self) -> &Tensor`; `scaling(&self) -> Letterbox`; `to_frame(&self, NormBox) -> Option<NormBox>`.
+- Each pixel that the region touches belongs to it: the left and top edges are rounded down, the right and bottom edges up.
+- The three casts are in private functions with `#[expect]`.
+
+| `HostError` | Code | Text | Step |
+| --- | --- | --- | --- |
+| `UnsupportedFormat` | `unsupported_format` | "unsupported_format: the model input needs a frame with the format rgb24" | D19 |
+| `Scaling(LetterboxError)` | that of the inner error | that of the inner error (`transparent`) | D19 |
+| `Adapter(AdapterError)` | the same | the same | D16 |
+| `Decode(DecodeError)` | the same | the same | D16 |
+
+`HostError`: `Clone`, `Debug`, `PartialEq`, `Eq`, `code()`. Tests: the full frame and a region at (0.5, 0.5) give the pixels of that area; `to_frame` maps the box (0, 0, 1, 1) of the region to the region; a region smaller than one pixel gives one pixel; `nv12` gives `unsupported_format`; 7 bytes of pixels give `invalid_pixels`.
+
+**D16, `host.rs`**
+
+- `Host::load(&Registry, &ModelArtifact) -> Result<Self, AdapterError>`: first adapter for the family and `fp32`; none gives `Unavailable`. A family other than `Yolo26` gives `Unsupported` with `what` = "the model family has no decoder". It blocks.
+- `model(&self) -> ModelId`; `find(&mut self, &Frame) -> Result<Found, HostError>`; `Found {detections: Vec<Detection>, removed: u32}` (`Clone`, `Debug`, `Default`, `PartialEq`).
+- `full_frame` gives one run on the full frame, else one group with all `regions`. No region gives an empty `Found` and no model run. The order is that of the regions, then the highest score. Regions that overlap give an object two times.
+- `Host` has no `Debug`: a test uses `.err()` or `.ok()` before `unwrap()`.
+- Tests with `bright_block.onnx`, input 100 x 100, a frame of 100 x 100 with a white block from (60, 70) to (70, 90): the region (0.5, 0.5, 1, 1) and the full frame each give the box (0.6, 0.7, 0.7, 0.9), tolerance 0.01; two regions give two rows; no region gives an empty result; an empty registry gives `Unavailable`; `Rfdetr` gives `Unsupported`.
+
+**D17, `run.rs`**: one task loads the model in `spawn_blocking`, connects (G-L5), and runs each frame of `FrameReader::next()` in `spawn_blocking`; the host moves into the thread and back. For each frame with a result it publishes `DetectionsMessage {frame_time, model, full_frame, detections, heads: []}` on `Topic::CameraDetections(camera)`, also with no detection.
+
+| Log line | Level | Fields | Then |
+| --- | --- | --- | --- |
+| "the model was not loaded" | error | `model`, `code`, `reason` | The task ends |
+| "the load of the model stopped", "the thread of the model stopped" | error | `reason` | The task ends |
+| "the frame bus is not there" | warn | `code`, `reason` | Connect again |
+| "a frame has no result" (G-L23) | warn | `camera`, `code`, `reason` | Next frame |
+| "rows of the model were removed" (G-L23) | warn | `camera`, `removed`, `code` = `invalid_row` | The message is sent |
+| "a message was not sent" | warn | `topic`, `reason` | Next frame |
+
+Tests: a frame of a `FrameWriter` gives one message with its time and box; two frames keep their order; an `nv12` frame gives no message and the next frame does; when the writer is dropped and made again, the next frame gives a message after a wait of 1 s.
+
+### Forms: event engine
+
+**E13, `run.rs`**: `Parts {bus: Bus, clock: Clock, device: DeviceId, db: Db, zones: Vec<Zone>}` (`Debug`). Empty `start` in `follow`, `learn`, `live`, `selftest`, `tracks`; none in `persist`. Test as V11.
+
+**E14, `live.rs` and `tracks.rs`**: `live::start` subscribes to `TopicFilter::CameraDetections` in one task and keeps one `RuleEngine` for each camera, made at its first message with all zones. `tracks::publish(&Parts, CameraId, TracksMessage)` is `pub(crate)`. The events of `Update` are not used until E16.
+
+| Case | Log line | Level, fields |
+| --- | --- | --- |
+| `read()` gives a `Problem` | "a message was refused" | warn: `topic`, `code` |
+| `update()` gives `None` | "a message was ignored" | warn: `topic`, `code` = `late_message` |
+| `subscribe` fails | "the engine gets no detections" | error: `topic`, `reason`; the task ends |
+
+Tests: three messages with one person give one track ID; a message with no detection gives an empty list; two cameras have their own tracks; a message with the same time gives no answer, and the next one does.
+
+**E15, `persist.rs`**: `pub fn start(&Arc<Parts>, &mut JoinSet<()>) -> EventQueue`; `EventQueue` (`Clone`, `Debug`) with `push(&self, Event)`, which does not wait.
+
+- `save_event` is tried again after 1, 2, 4, 8, then 10 s with no end. Each failure logs `warn` "an event was not saved" with `event`, `revision`, `code`, `reason`.
+- Then `EventMessage` goes to `Topic::Event(id)`: `event`, `camera`, `state`, `revision`, `kinds`, `start`, `end`, `reason`, `track`, all from the `Event`.
+- `push` after the end of the task logs `error` "an event was not saved: the task of the store stopped" with `event`.
+- Test of a store that fails: make a folder `<database file>-journal` beside the SQLite file. SQLite then cannot write. No message comes in 30 s of the set clock. Remove the folder: the message comes, and `find_event` gives the event. This works also as root. A second test: two events keep their order.
+
+**E16, `live.rs`**: `live::start` calls `persist::start` and pushes each event of `Update.events` after the tracks message. Test: the events in the store have the same IDs, kinds and times as a direct run of `RuleEngine` on the same messages; the test waits for the event messages before it reads the store.
+
+### Forms: API service
+
+**H50**
+
+- `run.rs`: `Parts {bus: Bus, clock: Clock, db: Db}` (`Debug`); `start(&Arc<Parts>) -> JoinSet<()>`. Empty `start` in `auth`, `backup`, `evidence`, `live`, `pages`.
+- `app.rs`: `router(&Arc<Parts>) -> axum::Router`: `nest("/api/v1", routes::router())`, `fallback`, `method_not_allowed_fallback`, `with_state`. `routes::router() -> Router<Arc<Parts>>` is `pub(crate)`.
+- `ApiError(pub Problem)` (`Clone`, `Debug`, `IntoResponse`, `From<StoreError>`): the content type is `application/problem+json`. Logs as G-L21.
+- `openapi.rs`: `groups() -> Vec<(&'static str, utoipa::openapi::OpenApi)>`, empty at first.
+
+| Case | Code | Status | `detail` |
+| --- | --- | --- | --- |
+| Unknown address | `not_found` | 404 | "The address does not exist." |
+| Wrong method | `method_not_allowed` | 405 | "The address does not have this method." |
+| `StoreError` | its code | 500 | "The database did not do the call."; the log has "the store did not do a call" with `code`, `reason` |
+
+Tests with `tower::ServiceExt::oneshot`: `/nothing` and `/api/v1/nothing` give 404 with a `Problem`; the service starts and stops.
+
+**H51, H52**: each file of `routes/` has `pub fn router() -> Router<Arc<Parts>> { Router::new() }`; `routes/mod.rs` joins them with `merge`. The test asserts that `app::router` builds and that an unknown address gives 404. It must not assert 404 for the address of a group, because later steps fill it.
+
+**H53, `routes/events.rs`**
+
+- `GET /events` gives `{"items": [Event]}` with the 50 newest events, as `EventList` (`Clone`, `Debug`, `PartialEq`, `Serialize`, `Deserialize`, `ToSchema`).
+- `EventsApi` with `#[derive(OpenApi)]`: `info` is fixed (title "Yardwarden API: events", version "1", empty description, licence `AGPL-3.0-only`), so a release does not change the file. The path has the full address `/api/v1/events` and `extensions(("x-permission" = json!("viewer")))`.
+- `docs/api/events.json` is `to_pretty_json()` plus a line break. The test compares it, and on a difference writes the correct text to `CARGO_TARGET_TMPDIR/events.json` and names that file.
+- Tests: no event gives `{"items":[]}`; two events are in order with `path[]` and `triggers[]`; `POST` gives 405; a closed database gives 500 `database_error`.
+
+**H55, `routes/events.rs`**: `next_cursor: Option<String>` with `#[schema(required)]`; the query has `cursor` and `limit` as `Option<String>`. The route asks the store for `limit` + 1 rows to know if there is a next page. The cursor is `<start_us>_<event_id>`.
+
+| Input | Code | Status | `detail` | `fields` |
+| --- | --- | --- | --- | --- |
+| `limit` absent or empty | 50 rows | 200 | - | - |
+| `limit` not a whole number | `invalid_type` | 400 | "`limit` must be a whole number." | `limit` |
+| `limit` below 1 or above 200 | `out_of_range` | 422 | "`limit` must be from 1 to 200." | `limit` |
+| `cursor` in another form | `invalid_cursor` | 422 | "`cursor` must be the `next_cursor` of a page." | `cursor` |
+| A parameter two times | `invalid_type` | 400 | "The query must have each parameter one time." | empty |
+
+Tests: 53 events in pages of 4 have no gap and no repeat; the last page has `next_cursor` `null`; the cases of the table, also `limit=-1`, `limit=201` and a cursor that starts with `+`. The test of H53 changes only by the field `next_cursor`, so H55 also gets `services/api/tests/events.rs` in its Files.
+
+### Forms: web pages
+
+**W31**: the output of `openapi-typescript` and Prettier, 214 lines. ESLint and `tsc` accept it.
+
+**W32, `client.ts`**: `export type EventList`, `export type Event` from the generated `components`; `export class ApiError extends Error { readonly code: string }`; `listEvents(cursor?: string): Promise<EventList>`; the cursor goes through `encodeURIComponent`.
+
+| Case | `code` |
+| --- | --- |
+| `fetch` fails | `no_connection` |
+| `type` is a text whose last part has the form `[a-z0-9_]{1,64}` | that part |
+| No JSON, also with status 200; another `type` | `unknown_answer` |
+
+The tests replace `fetch` with `vi.stubGlobal` and call `vi.unstubAllGlobals` after each test.
+
+**W33, `Events.tsx`**: `export function Events()`. `main.tsx` shows it.
+
+| `eventsText` in `text/events.ts` | Text | Element |
+| --- | --- | --- |
+| `title` | "Events" | `h1` in `main` |
+| `loading` | "The events are loading." | `p role="status"` |
+| `empty` | "There are no events." | `p` |
+| `failed` | "The events cannot be shown. Load the page again." | `p role="alert"` |
+| `zones` | "Zones" | `p`: "Zones: " and the names, each one time |
+
+Each event is a `li` with `<h2><time dateTime="...">` (ISO text; the API gives microseconds) and one `p` for each trigger sentence. Tests: time, sentence and zone; a name with `<b>` is text; no event; a failed call; `axe` finds no fault, with the rule `color-contrast` off because jsdom has no colours.
+
+### Forms: pipeline test
+
+**X15, `tests/pipeline/src/lib.rs`**: `Pipeline::start(clip: PathBuf, zones: Vec<Zone>)`, with the public fields `router` and `bus`, and `next_tracks()`. `next_tracks()` waits for the tracks message of a frame, then moves the clock by 100 ms, so no frame is dropped.
+
+| Value | Form |
+| --- | --- |
+| Start of the clock | 1,767,225,600,000,000 |
+| Order of the start | stream, API, engine, motion, detection. Motion makes the socket; the engine must subscribe before the first detections |
+| Model | `bright_block.onnx`, 160 x 160, output `output`, label `person`, `score_low` 0.1 |
+| Zones | Door: x 0.9 to 1.0. Approach area: x 0.05 to 0.9, with this door. Both: y 0.1 to 1.0 |
+| Result | 30 tracks messages with one track each. One event: start 1,767,225,601,500,000, kind `approach`, `end` `null`, "Person in the approach area for 1 second, moving nearer to the door." |
+
+The test waits for the event message before it calls `GET /api/v1/events`.
+
+**X16**: no event for `still.mp4` with the same zones, and none for `block.mp4` with the door at x 0.0 to 0.05, from which the block moves away. `README.md` of the clips gets the recipe of `still.mp4` (2426 bytes): the command of `block.mp4` with `overlay=x=146:y=60:shortest=1`.
+
+### Texts of the CPU adapter (621f285)
+
+| Case | Error | Text |
+| --- | --- | --- |
+| Not one input | `Unsupported` | "the model must have one input" |
+| Input is not `fp32` | `Unsupported` | "the model input must have fp32 values" |
+| A name of `outputs` is absent | `Unsupported` | "the model does not have each named output" |
+| Output is not `fp32` | `Unsupported` | "each named output must have fp32 values" |
+| Bad file, or a file that cannot be opened | `Unsupported` | "the file is not a model that ONNX Runtime can use" |
+| Absent file | `Failed` | "the model file is not there" |
+| Failed run | `Failed` | "ONNX Runtime did not run the model" |
+| An output is absent after a run | `Failed` | "the run did not give each named output" |
+| Negative size | `Failed` | "an output has a negative dimension" |
+| The text of ONNX Runtime has "bad_alloc" or "Failed to allocate memory" | `OutOfMemory` | - |
+
+The log lines are "ONNX Runtime did not load the model" and "ONNX Runtime did not run the model" with `model` and `reason`. A refused input or output logs its fixed text with `model`, `inputs`, `outputs`, `wanted`. All are `warn`.
+
+### Times of decoded frames (621f285)
+
+| Item | Value or behaviour |
+| --- | --- |
+| `LINE_WAIT` | 1 s: the longest wait of a frame for its line |
+| `WAITING_TIMES` | 1024 times in the queue. More are counted and dropped, with one `warn` line at the end of the log |
+| `LINE_BYTES` | 4096. The rest of a longer line is ignored |
+| Match | By `n:`. When FFmpeg starts `n:` from 0 again, the count goes on |
+| Frame with no time | The last time plus 1 microsecond; the first frame gets `start` |
+| Log | One `warn` line "FFmpeg gave no time for a frame" for a row of such frames, with `camera` and `frame` |
+| Negative time | First frame: earlier than `start` by that time. Later frame: the last time plus 1 microsecond |
+| Time that jumps back | 1 microsecond steps until the stream passes the old time. For a camera, M11 opens the stream again (G-L11) |
+
+The left edge of the block in `block.mp4` is 26 + 6n pixels, with n = 0 for the first frame.
+
+### New and changed requirements
+
+No row is new.
+
+| Row | Change |
+| --- | --- |
+| R-014 | Source: add G-L13. Check: add "an adapter that cannot give one tensor for each named output gives `Failed`" |
+| R-100 | Source: add G-L17. Check: add "a failed run keeps the last speed" |
+| R-103 | Source: add G-L14, G-L15 |
+| R-104 | Source: add G-L9, G-L18. Check: add "the address that a service gives to FFmpeg has no user information" |
+| R-105 | Source: add G-L19 |
+| R-150 | Source: add G-L3. Check: add "two starts at the same time give one schema" |
+| R-180 | Source: add G-L8. Check: add "an address with another scheme gives `unsupported_address`" |
+| R-240 | Source: add G-L10, G-L11. Check: add "a stream whose time moves more than 5 s from the clock is opened again" |
+| R-273 | Source: add G-L16. Check: "One run on the CPU adapter uses at most the core count minus 1 threads, and the detection service runs one CPU model at a time" |
+| R-330 | Source: add G-L20. Check: add the table of H55 |
+| R-621 | Source: add G-L10. Check: add "`delay_s` of the line 'the stream started' is 1.0 or less" |
+
+### Plan rows
+
+No row is new. "Add" keeps the present list.
+
+| Row | Change |
+| --- | --- |
+| S28 | Uses: `crates/types/src/secret.rs#Secret` in place of `-` |
+| S22 | Files: add `crates/store/Cargo.toml`. Uses: add `crates/types/src/secret.rs#Secret` |
+| S27 | Uses: add `crates/types/src/ids.rs#EventId` |
+| S25 | Uses: add `crates/types/src/event.rs#Event` |
+| S26 | Uses: add `crates/types/src/event.rs#Event`, `crates/types/src/ids.rs#CameraId`, `crates/types/src/time.rs#Instant` |
+| V12 | Uses: add `crates/types/src/ids.rs#CameraId`, `crates/types/src/names.rs#Stream` |
+| M10 | Uses: add `crates/types/src/ids.rs#DeviceId`, `crates/types/src/ids.rs#CameraId` |
+| M11 | Files: add `services/motion/Cargo.toml`, `Cargo.lock`. Uses: remove `crates/types/src/names.rs#stream_name`; add `crates/adapter-api/src/decode.rs#FrameSpec`, `crates/adapter-api/src/report.rs#AdapterError`, `crates/kit/src/clock.rs#Clock`, `crates/types/src/time.rs#Instant`, `crates/framebus/src/unix.rs#FrameReader` |
+| D15 | Uses: `crates/types/src/ids.rs#DeviceId` in place of `crates/framebus/src/unix.rs#FrameReader` |
+| D19 | Uses: add `crates/families/src/letterbox.rs#ImageSize`, `crates/framebus/src/frame.rs#PixelFormat` |
+| D16 | Uses: add `crates/families/src/yolo26.rs#DecodeError`, `crates/adapter-api/src/infer.rs#ModelArtifact`, `crates/adapter-api/src/report.rs#AdapterError`, `crates/types/src/detection.rs#Detection` |
+| D17 | Uses: add `crates/framebus/src/unix.rs#FrameWriter`, `crates/kit/src/clock.rs#Clock`, `crates/types/src/msg.rs#Message`, `crates/types/src/topic.rs#Topic`, `services/detection/src/host.rs#Host` |
+| E13 | Uses: add `crates/types/src/ids.rs#DeviceId` |
+| E14 | Uses: add `crates/kit/src/bus.rs#Received`, `crates/types/src/msg.rs#DetectionsMessage`, `crates/types/src/topic.rs#Topic`, `crates/types/src/topic.rs#TopicFilter` |
+| E15 | Uses: add `crates/store/src/events.rs#find_event`, `crates/types/src/event.rs#Event`, `crates/types/src/msg.rs#Message`, `crates/types/src/topic.rs#Topic` |
+| E16 | Uses: add `services/engine/src/persist.rs#start`, `crates/store/src/events.rs#list_events` |
+| H50 | Uses: add `crates/store/src/db.rs#StoreError` |
+| H53 | Uses: add `crates/store/src/events.rs#EventQuery`, `crates/store/src/events.rs#save_event`, `crates/types/src/event.rs#Event`, `services/api/src/app.rs#ApiError` |
+| H55 | Files: add `services/api/tests/events.rs`. Uses: add `crates/store/src/events.rs#EventPlace`, `crates/store/src/events.rs#save_event`, `crates/types/src/ids.rs#EventId`, `crates/types/src/time.rs#Instant`, `services/api/src/app.rs#ApiError` |
+| X15 | Uses: add `crates/kit/src/clock.rs#Clock`, `crates/kit/src/bus.rs#Subscription`, `crates/store/src/db.rs#Db`, `crates/framebus/src/unix.rs#FrameWriter`, `crates/adapters/cpu/src/lib.rs#register`, `crates/types/src/msg.rs#TracksMessage`, `crates/types/src/zone.rs#Zone` |
+
+- The Files of S23, S29, S24, V11, W31 to W33 and X16 are sufficient. No other `Cargo.toml`, lock file or `package.json` changes.
+- `chains.sh --check --strict` passes with these rows: 144 chains, 469 steps, 90 in `skeleton`. The added file of H55 was not in that run; it is in the same chain.
+
+Sizes: lines with tests. The division of a file between its steps, and the lines of tests that the prototype does not have, are estimates. No step needs a division.
+
+| Step | Lines | Step | Lines | Step | Lines |
+| --- | --- | --- | --- | --- | --- |
+| S28 | 90 | M11 | 430 | H50 | 220 |
+| S22 | 90 | D15 | 110 | H51 | 200 |
+| S23 | 130 | D19 | 200 | H52 | 200 |
+| S29 | 20 | D16 | 190 | H53 | 480 |
+| S24 | 170 | D17 | 220 | H55 | 230 |
+| S27 | 150 | E13 | 100 | W31 | 214 |
+| S25 | 60 | E14 | 150 | W32 | 100 |
+| S26 | 140 | E15 | 160 | W33 | 160 |
+| V11 | 110 | E16 | 90 | X15 | 210 |
+| V12 | 100 | M10 | 100 | X16 | 60 |
+
+H53 is the largest one: about 300 of its lines are `docs/api/events.json`.
+
+### Notes of later chains
+
+| Chain | Note |
+| --- | --- |
+| `stream-live` (V02) | The go2rtc settings go to a file with the permission 0600, never into an argument. V02 changes the listen addresses for Compose. Port 8554 then has no password, so it stays inside the container network (ST-50) |
+| `motion-level` (M12) | The source of a camera is `rtsp://<go2rtc host>:8554/` and `stream_name(camera, Stream::Low)` (G-L9) |
+| `livetest-stack` (X06) | `run.sh` reads `delay_s` from the log of the motion container. Above 1.0 it fails with the value (G-L10) |
+| `detection-models` (D05), `detection-pose` (D13) | One model at a time on the CPU adapter (G-L16) |
+| `web-events` (W14) | The page has no button for the next page until this step; `listEvents(cursor)` is ready |
+
+### Not tested
+
+- Each form on Linux. The CI run is the first test there.
+- The log rule of G-L23 in D17, and the 4xx lines of G-L21: the prototype logs each frame, and has no line for a refused request.
+- D17 with a writer that is made again, and the retry of its connection.
+- E14 and E16 with their own tests; they ran only as parts of the pipeline.
+- `block.mp4` with the door at the left (X16).
+- H53 without the pages of H55; the prototype has the last form of the file.
+- A real RTSP stream: the delay of the first frame, and the limits of 1.0 s and 5 s.
+- `onvif://` and `rtsps://` with go2rtc and a camera.
+
+### Documents to change
+
+| File | Change |
+| --- | --- |
+| `standards.md` | No change |
+| `architecture.md` | "Rust interfaces of `skeleton`": the forms of S22 to S29, V11, V12, M10, M11, D15 to D19, E13 to E16, H50 to H55; the rows "`start(parts: Parts)` of a service" (API: `&Arc<Parts>`) and "Fields of `Parts`" (detection: the socket path); the rows of `sys.rs`, `CpuInference`, `CpuDecode`, "Time of a decoded frame". "Frame bus": G-L12. "Adapter traits": G-L13 |
+| `requirements.md` | The rows of "New and changed requirements" |
+| `guardrails.md` | No change |
+| `plan.md` | The changed rows, a note that points to the forms of this revision, the notes of later chains, and the output of `chains.sh` under Waves |
