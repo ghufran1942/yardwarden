@@ -1,6 +1,6 @@
 # Requirements: my-feature
 
-`D0` to `D18`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20`, `G-F1` to `G-F11`, `G-G1` to `G-G20`, `G-H1` to `G-H18`, `G-I1` to `G-I15`, `G-J1` to `G-J14` and `G-K1` to `G-K22` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
+`D0` to `D18`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20`, `G-F1` to `G-F11`, `G-G1` to `G-G20`, `G-H1` to `G-H18`, `G-I1` to `G-I15`, `G-J1` to `G-J14`, `G-K1` to `G-K22` and `G-L1` to `G-L24` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
 "Set clock" is a test clock that the test moves. "Fixture" is a small file in `tests/fixtures/`.
 A table column with a number and "start value" is a default that the user can change.
 
@@ -21,7 +21,7 @@ A table column with a number and "start value" is a default that the user can ch
 | R-011 | The cluster settings must have the S1 options and defaults. | S1-I23, S1-I24, S1-I25, S1-I26, S1-I27, S1-I28, S1-C35, S1-I29 | Defaults are off, first device, no backup, `warm`, all services, `automatic`, 5 s, `stay`; 2 s and 61 s give `out_of_range` |
 | R-012 | An ID must be read from each UUID text form and print in one form. | G-E5 | `018F0000-0000-7000-8000-000000000001` in upper case, in lower case, with braces, with `urn:uuid:` and with no hyphens gives equal IDs, and each prints as `018f0000-0000-7000-8000-000000000001`. A version 4 ID and the nil ID are read. `x` and an empty text in JSON give `invalid_id` |
 | R-013 | A duration must be finite and not negative. | G-E6 | `Seconds` of -0.1, NaN and infinity give `out_of_range`, also at the start of the error text. `since` from -500,000 to 1,000,000 microseconds gives 1.5 s; equal instants give 0 s; a later instant as `earlier` gives `None`; the smallest to the largest instant gives 1.8446744e13 s, relative tolerance 1e-6 |
-| R-014 | An adapter must get a group as one tensor and give one tensor for each model output. | G-E8 | With a fake adapter: two images (3, 4, 4) give the input (2, 3, 4, 4) with the first image first; images (3, 4, 4) and (3, 4, 8) give `Unsupported`; no image gives an empty list and no model run; a model with two outputs gives two tensors in the order of `output.names[]`, each with 2 as its first dimension |
+| R-014 | An adapter must get a group as one tensor and give one tensor for each model output. | G-E8, G-L13 | With a fake adapter: two images (3, 4, 4) give the input (2, 3, 4, 4) with the first image first; images (3, 4, 4) and (3, 4, 8) give `Unsupported`; no image gives an empty list and no model run; a model with two outputs gives two tensors in the order of `output.names[]`, each with 2 as its first dimension; an adapter that cannot give one tensor for each named output gives `Failed` |
 | R-015 | Bad JSON must give the code of its fault. | G-E4, G-G1 to G-G5, G-G8, G-H6 | Each row of "Codes of JSON errors" below, with a detection, an ID and a mode as input, gives its code and status. `detail` has the line and the column and never the input value. `fields[]` has the name of an absent field and of a field that is present two times, and is empty when serde does not give the name. With `read_json`, for a mode in a field `mode`: `null` gives `missing_field`; `true`, `[]`, `{}` and 7 give `invalid_type`; an empty text gives `unknown_value`; `{"mode":}` and `1e999` give `invalid_json`; `mode` two times gives `invalid_type` with `mode` in `fields[]`. The codes are the same in an optional field, a list, a flattened message and as the full text, but `null` in an optional field counts as absent. The label `"P"` as the full text gives a `detail` that starts with "In the full value," and has no line and no column. A `Problem` that is printed and read is equal; a `Problem` whose `type` is not an address of the platform or has no code gives `invalid_type`. A `Problem` with another `title` than that of its code is read with no change; `status` 65536 gives `out_of_range` |
 | R-016 | A name of a camera, zone or person must have 1 to 64 characters after the spaces at both ends are removed, and no control character. | G-F4, G-G9 | `"  Front  "` prints `"Front"`; 64 times `é` is accepted; a name with U+2028 is accepted; 65 times `é`, an empty text, spaces only, and a tab between letters give `invalid_name` with status 422 |
 | R-017 | A track, its ID and its head points must have one JSON form. | G-G11, G-G14, G-H8 | `018f0000-0000-7000-8000-000000000001_1766000000000000` prints and reads the same; -5 as the number is read; no `_`, no number, `_+5`, `_05`, `_-0`, and 9223372036854775808 as the number give `invalid_id`. A track prints exactly `track`, `box`, `label`, `score`. A head with only a nose prints the four other points as `null` |
@@ -95,12 +95,12 @@ Sentences of the triggers (R-039):
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-100 | Each adapter must report its device, free memory, model families, number formats, measured speed and training ability at its start. | S1-I33, G-K2, G-K3 | The report of each adapter has all fields; `measured_dps` is above 0 after the first measurement. The codes of `AdapterError` are `unavailable`, `unsupported`, `out_of_memory` and `failed` (G-G6) |
+| R-100 | Each adapter must report its device, free memory, model families, number formats, measured speed and training ability at its start. | S1-I33, G-K2, G-K3, G-L17 | The report of each adapter has all fields; `measured_dps` is above 0 after the first measurement. The codes of `AdapterError` are `unavailable`, `unsupported`, `out_of_memory` and `failed` (G-G6). A failed run keeps the last speed |
 | R-101 | The core must select an adapter by its abilities. | S1-X22, S1-X01 | A registry with two fake adapters returns the one that supports the family and format; no vendor name is in the call |
 | R-102 | When an adapter fails, the platform must use the CPU adapter and warn the user. | S1-R183 | A fake adapter that returns `Failed` leads to the next group on the CPU adapter and one `adapter_fallback` warning |
-| R-103 | The CPU adapter must run ONNX models with ONNX Runtime. | S1-I34, S1-R182, G-K8, G-K10 | The fixture model gives the expected tensor, tolerance 1e-4; an absent library gives `Unavailable`, and a second call with the good path works |
-| R-104 | The CPU decode adapter must turn a stream into frames with FFmpeg. | S1-I34, S1-R116 | A fixture clip of 30 frames gives 30 frames of the stated size with rising times; an absent program gives `Unavailable`; an absent clip gives `Failed`, and then `Ok(None)` |
-| R-105 | Each decode adapter must give frames in time order. | S1-R187, G-K13 | The conformance suite finds rising `frame_time` for each frame; a frame with no time, or an equal time, gets the last time plus 1 microsecond |
+| R-103 | The CPU adapter must run ONNX models with ONNX Runtime. | S1-I34, S1-R182, G-K8, G-K10, G-L14, G-L15 | The fixture model gives the expected tensor, tolerance 1e-4; an absent library gives `Unavailable`, and a second call with the good path works |
+| R-104 | The CPU decode adapter must turn a stream into frames with FFmpeg. | S1-I34, S1-R116, G-L9, G-L18 | A fixture clip of 30 frames gives 30 frames of the stated size with rising times; an absent program gives `Unavailable`; an absent clip gives `Failed`, and then `Ok(None)`; the address that a service gives to FFmpeg has no user information |
+| R-105 | Each decode adapter must give frames in time order. | S1-R187, G-K13, G-L19 | The conformance suite finds rising `frame_time` for each frame; a frame with no time, or an equal time, gets the last time plus 1 microsecond |
 | R-106 | The NVIDIA adapter must decode with NVDEC and run ONNX models with CUDA or TensorRT. | S1-I35 | On the device: the conformance suite passes. With no device: `Unavailable` |
 | R-107 | The Intel adapter must decode with VA-API or Quick Sync and run models with OpenVINO. | S1-I36 | As R-106 |
 | R-108 | The Apple adapter must decode with VideoToolbox and run models with Core ML as a native program. | S1-I37, S1-X23 | As R-106 |
@@ -141,7 +141,7 @@ Sentences of the triggers (R-039):
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-150 | The store must create and update its schema at the start. | S1-R131, A4 | An empty database gets all migrations; a second start changes nothing; a newer schema than the program gives `schema_too_new` |
+| R-150 | The store must create and update its schema at the start. | S1-R131, A4, G-L3 | An empty database gets all migrations; a second start changes nothing; a newer schema than the program gives `schema_too_new`; two starts at the same time give one schema |
 | R-151 | The store must run on SQLite and on PostgreSQL. | S1-R131, S1-I66, A4 | The same test set passes on both |
 | R-152 | An event save must be complete before the call returns. | S1-R34, S1-R167 | After the call, a new connection reads the event with its reason; a failed write returns an error and leaves no part |
 | R-153 | The store must keep event revisions and trigger rows with no copy. | S1-X48, ST-36 | The same event revision two times gives one event; an older revision after a newer one changes nothing |
@@ -161,7 +161,7 @@ Sentences of the triggers (R-039):
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-180 | The service must connect to RTSP and ONVIF cameras with H.264 and H.265 through go2rtc. | S1-R09, S1-R114 | For a camera with two addresses, the go2rtc settings have `{camera}_high` and `{camera}_low`; both codecs give `online` |
+| R-180 | The service must connect to RTSP and ONVIF cameras with H.264 and H.265 through go2rtc. | S1-R09, S1-R114, G-L8 | For a camera with two addresses, the go2rtc settings have `{camera}_high` and `{camera}_low`; both codecs give `online`; an address with another scheme than `rtsp`, `rtsps` or `onvif` gives `unsupported_address` |
 | R-181 | The service must connect again in less than 30 seconds after a camera returns. | S1-C04 | With the set clock, waits between attempts never exceed 10 s; `online` follows the first good frame |
 | R-182 | The service must publish the state, size, codec and rate of each camera. | S1-R99, S1-X26 | A fixture stream of 15 frames per second publishes `fps` 15, tolerance 1 |
 | R-183 | The service must give each frame a time. | S1-R186, S1-I43 | Frame times rise and differ from the capture time of the stream by less than 0.5 s |
@@ -212,7 +212,7 @@ Sentences of the triggers (R-039):
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-240 | The service must decode the low-resolution stream and use the newest frame. | S1-R187, S1-R208, S1-R209 | With a slow consumer, the next frame is the newest; the drop count rises |
+| R-240 | The service must decode the low-resolution stream and use the newest frame. | S1-R187, S1-R208, S1-R209, G-L10, G-L11 | With a slow consumer, the next frame is the newest; the drop count rises; a stream whose time moves more than 5 s from the clock is opened again |
 | R-241 | The service must hide privacy masks before any analysis. | S1-R188, S1-X28, D4 | Motion only inside a mask gives level 0; the frames on the frame bus are black inside the mask |
 | R-242 | The service must measure the motion level from 0 to 100 one time each second. | S1-C61, A21, D-13 | A change of 10% of the unmasked pixels gives 10, tolerance 1; one message for each second |
 | R-243 | Small changes and light changes over the full image must give level 0. | S1-R189, D-13 | A change of 0.1% gives 0; a brightness step on all pixels gives 0 |
@@ -245,7 +245,7 @@ Sentences of the triggers (R-039):
 | R-270 | The output check must run a stored test image each 10 seconds. | S1-C37 | The correct label and a box with IoU 0.9 or more give ok; a wrong result fails at that check |
 | R-271 | Each camera must use its own model when the user selected one. | S1-R16, S1-R243 | Two cameras with two models give messages with two model IDs |
 | R-272 | The service must run the pose model on each person in a window area. | S1-R83, S1-R198, A27 | A person with zone `window` gets `heads[]`; a person outside gets none |
-| R-273 | The service must use one CPU core group so that live view and recording keep their rate. | S1-C07, S1-R207 | The CPU adapter uses at most the core count minus 1 threads |
+| R-273 | The service must use one CPU core group so that live view and recording keep their rate. | S1-C07, S1-R207, G-L16 | One run on the CPU adapter uses at most the core count minus 1 threads, and the detection service runs one CPU model at a time |
 
 ## E Event engine
 
@@ -293,7 +293,7 @@ Sentences of the triggers (R-039):
 | R-327 | Before a camera is added, the API must give the load and a warning if the hardware cannot keep up. | S1-R127 | With capacity 100, load 90 and a rate of 15, the answer has load 105 and `too_high` true |
 | R-328 | The API must list, show, save and mark events. | S1-R18, S1-R66, S1-X15, G-H15 | Save sets `saved_at`; a second save does not change it. `mark` is `correct` or `false_alert`, and the last one wins. An event with no action has `null` in `saved_at`, `mark` and `images_deleted_at` |
 | R-329 | A user must be able to delete all images of an event with its training copies. | S1-R288, G-H15, G-H16 | After the call no image, clip, vector or label image of the event exists; the event entry stays, with the time in `images_deleted_at`. When a file cannot be deleted, `images_deleted_at` stays `null` |
-| R-330 | An event entry must give the path, the zone, the rule and the score. | S1-R268, G-G17 | The event answer has `path[]` and `triggers[]`; each trigger has `kind`, `at`, `zone`, `score` and `reason` |
+| R-330 | An event entry must give the path, the zone, the rule and the score. | S1-R268, G-G17, G-L20 | The event answer has `path[]` and `triggers[]`; each trigger has `kind`, `at`, `zone`, `score` and `reason`. `limit` absent or empty gives 50 rows. `limit` that is not a whole number gives 400 `invalid_type`; below 1 or above 200 it gives 422 `out_of_range`; both name `limit` in `fields[]`. `cursor` in another form than `next_cursor` gives 422 `invalid_cursor` and names `cursor`. A parameter two times gives 400 `invalid_type` with empty `fields[]` |
 | R-331 | The API must change the mode and keep the schedule. | S1-R15, S1-R64, A30 | A manual change is published in retained form with `until`; `mode/set` on MQTT gives the same result |
 | R-332 | The owner must give a guest access with a start time, an end time and a camera list. | S1-R47, S1-R274, S1-R275, D-28 | Before the start and after the end each call gives 401; the owner's stop acts at the next call; indoor cameras are not in the default list |
 | R-333 | A guest must have only the rights of the S1 table. | S1-I57, S1-I58, S1-I59 | A camera out of the list gives 404; export and delete give 403; mode change, alerts and old recordings give 403 until the owner permits each one |
@@ -488,7 +488,7 @@ Sentences of the triggers (R-039):
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
 | R-620 | The pipeline from a clip to an event in the API must work in one process. | S1-R186, S1-R192, S1-R308, D-3 | The fixture clip with a moving block and an approach area gives one event in `GET /events` with its reason |
-| R-621 | The same pipeline must work with go2rtc, a broker and containers. | S1-R308 | T2: a simulated RTSP camera gives the event in the API |
+| R-621 | The same pipeline must work with go2rtc, a broker and containers. | S1-R308, G-L10 | T2: a simulated RTSP camera gives the event in the API; `delay_s` of the line "the stream started" is 1.0 or less |
 | R-622 | A tool must record the live stream and take an MQTT message as the alert for the live test. | A2, S1-R321, S1-C80 | `yw-livetest record` copies the stream with FFmpeg and writes the time of each `event/{event}` message |
 | R-623 | The live test report must check the five limits. | S1-R320, S1-C77, S1-C78, S1-C79, S1-C80, S1-C81 | 18 of 20 passes and 17 fails; 1 alert in 20 walks passes and 2 fails; below 1 each day; 95% below 2.0 s; delay growth above 0.1 s in 7 days or a restart by hand fails |
 | R-624 | Recorded scenes must run against each build. | S1-R296, D8 | The scene runner reads clips from `YW_SCENES`, compares events with the list file, and reports `skipped` with no clips |
