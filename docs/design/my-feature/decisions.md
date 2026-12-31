@@ -2428,3 +2428,200 @@ H53 is the largest one: about 300 of its lines are `docs/api/events.json`.
 | `requirements.md` | The rows of "New and changed requirements" |
 | `guardrails.md` | No change |
 | `plan.md` | The changed rows, a note that points to the forms of this revision, the notes of later chains, and the output of `chains.sh` under Waves |
+
+## Revision 13: approach after a step back, and exact text of finished steps (2026-12-30)
+
+The architect made the choices G-M1 to G-M12. D0 to D18, A1 to A46 and the forms of Revision 12 do not change, except the additions to S23 and S24 below. One step is new in `skeleton` (R32) and one in `perf` (X17). "Tested" means a scratch copy of 46f430a on a Mac: all tests of `yw-rules`, Clippy with `-D warnings`, and rustfmt.
+
+### Decisions
+
+| ID | Closes | Decision | Reason | Documents and steps |
+| --- | --- | --- | --- | --- |
+| G-M1 | R28 missed approach | From 0.5 s of a stop, each frame that is not nearer than the frame before starts the movement again from its own time and place. The next nearer frame ends the stop, also when it is far from the old nearest place. A stop or step back below 0.5 s stays as in G-K15. | With G-K15 a person who comes back gets a late trigger or none. Tested. | R-029, `Approach` row; new step R32 |
+| G-M2 | S22 `not_a_database` | A file that is not a database gives `database_error`. `StoreError` keeps four variants. The file does not change. | The operator does the same for each: correct the address. The source of the error has the text of SQLite. | R-150 edge case; S23 |
+| G-M3 | S22 shared pool | S24 tests in `db.rs` that the copies of `Db` share the pool. S24 also removes the `#[expect(dead_code)]` of `pool`. | S24 is the first step that reads the pool, and Clippy then refuses the `#[expect]`. | S24 |
+| G-M4 | F01 benchmark | The new step X17 in `perf` measures the five hot paths of "Exceptions" at T3. It has no time limit. | No step measured any of the five. No document gives a limit; X08 and X09 judge the total speed. | `standards.md`, G-27; X17 |
+| G-M5 | R05 first box cut | The first box of a track counts as the full box: `full` is the box, `estimated` is false, and the feet are at the box bottom. `Seen` gets no new field. | One box does not show that it is cut, and A24 estimates only from an earlier full height. The yard timer also starts, so no stay is missed. | R-026 edge case; R05 |
+| G-M6 | R05 hit with no sentence | R08, R09 and R11 each add their sentence to `reason.rs` and `Person::event` in the same step as the rule. After R11 no kind gives `None`. `rules-peek` comes after `rules-fence`. | A hit is then never on `dev` without its event. The two chains cannot change `engine.rs` at the same time. | R-039; R08, R09, R11, R13 |
+| G-M7 | F01 form | The text of F01 below. | The code is the rule. | `Letterbox` row, R-080; T07, T08 |
+| G-M8 | R23 form | The text of R23 below. | The code is the rule. | `assign` row |
+| G-M9 | R31, G-G12 | The number is the time of the first frame, or the last number of this camera plus 1 when that is higher. This replaces "the next free higher number" in G-G12 and D-8. | Revision 11 and the code. The numbers then always rise. | G-G12, D-8 |
+| G-M10 | R24, R25 form | The text of R24 and R25 below. | The code is the rule. | `Seen`, `Tracker` rows |
+| G-M11 | R27 to R30 form | The text of R27 to R30 below. | The code is the rule. | `Moment`, `Approach`, `RuleEngine` rows |
+| G-M12 | M12, X15 Uses | The names in "Plan rows". | The steps read them. | M12, X15 |
+
+### Approach (G-M1, R32)
+
+The change in `Approach::update`, in the branch for a stop of 0.5 s or more:
+
+```rust
+visit.start = now.at;
+visit.start_distance = distance;
+visit.nearest_distance = distance; // new; `visit.nearest` keeps its time
+```
+
+- `visit.nearest` must keep its time. If it also starts again, the result depends on the frame rate (last column of the first table).
+- Comment in the branch: "The next nearer frame ends the stop, also when it is far from the old place."
+- Doc comment of `update`: "A stop is the time with no new nearest distance. A step back below 0.5 s counts until the person is nearer than before. From 0.5 s, each frame that is not nearer than the frame before starts the movement again (G-M1)."
+- Doc comment of `nearest`: the nearest place of the movement, not of the visit.
+
+First trigger in seconds at 5, 15 and 30 frames per second (simulation):
+
+| Path | G-K15 (committed) | G-M1 | Nearest time also starts again (rejected) |
+| --- | --- | --- | --- |
+| Near at 1.0 s, back until 4.0 s, then to the door | 8.6, 8.533, 8.5 | 5.6, 5.533, 5.5 | 5.6, 5.733, 5.5 |
+| The same, but never as near as at 1.0 s | none | 5.6, 5.533, 5.5 | 5.6, 5.733, 5.5 |
+| Out of the door area, back until 5.0 s, then to the door | none | 6.6, 6.533, 6.5 | 6.4, 6.333, 6.5 |
+| Stop of 0.4 s, or 0.2 s back and 0.2 s forward | 1.6, 1.533, 1.5 | the same | the same |
+
+Random walks: near, back for 0.6 s or more, then 3 s to the door. 4000 walks for each row, no box noise.
+
+| First walk | Rule | No trigger in the 3 s after the turn, at one rate or more | Largest delay after the turn plus 1.5 s | Rates differ by more than 0.2 s |
+| --- | --- | --- | --- | --- |
+| 0.3 to 0.95 s | G-K15 | 2921 | 1.50 s | 3 of 1079, at most 0.233 s |
+| 0.3 to 0.95 s | G-M1 | 0 | 0.26 s | 58 of 4000, at most 0.233 s |
+| 0.95 to 1.4 s | G-K15 | 1042 | 1.50 s | 174 of 2958 |
+| 0.95 to 1.4 s | G-M1 | 0 | 0.25 s | 672 of 4000 |
+
+Check against the documents:
+
+| Item | Result |
+| --- | --- |
+| R-029 | Kept. A stop or step back below 0.5 s does not end an approach |
+| R-035 | Kept for its samples: one frame interval at most. Two limits are accepted. A difference can be 0.233 s, which is one interval at 5 plus one at 30 frames per second. When 1.5 s falls in a short stop, one rate can give the trigger there and another only after the turn (656 of the 672 walks above); G-K15 has this limit too |
+| D-10, G-K14 | Kept. The fall of 0.1 box heights counts from the new start |
+
+Cost: false triggers of a person who stands still, in 150 stands of 60 s. The noise is random in each frame, in box heights.
+
+| Noise | G-K15 | G-M1 at 5, 15, 30 frames per second |
+| --- | --- | --- |
+| 0.01 | 0 | 0, 0, 0 |
+| 0.02 | 0 | 3, 1, 4 |
+| 0.03 | 0 | 52, 46, 40 |
+
+This cost is accepted, because a missed approach is the worst fault and a track gives one approach event at most (D-7). A variant that starts again only after a step back of 0.1 box heights did not lower these numbers, and its delay was up to 0.41 s. If real scenes show such noise, the fall of 0.1 (start value, D-10) is the value to change.
+
+Tests of R32, all in `tests/approach_stop.rs`:
+
+| Test | Change |
+| --- | --- |
+| `a_step_back_counts_until_the_person_is_nearer_again`, third assertion, `step_back(0.3)` | Expected times 3,000,000, 2,866,666 and 2,800,000 in place of `RESTART_AT_1_4` (3,000,000, 2,933,333, 2,900,000). Why: the stop has 0.5 s at 1.3 s, when the person already walks to the door again. The new rule counts from there and not from the old nearest place at 1.4 s. The comment says this and names G-M1 |
+| New: `a_person_who_comes_back_approaches_again`, first path | Box height 0.3. The y of the feet is `0.4 + 0.1 * min(abs(s - 1), max(7 - s, 1))` for 7 s. First hit at 5,600,000, 5,533,333 and 5,500,000; the entry is the first frame |
+| The same test, second path | Box height 0.1. The y of the feet is `0.2 + 0.1 * min(s, 6 - s)` for 6 s, so the person starts at the door. First hit at 4,600,000, 4,533,333 and 4,500,000; the entry is the first frame |
+
+With the committed rule both changed tests fail. With the new rule all tests of `yw-rules` pass. No other assertion changes, also not in `approach.rs`, `engine.rs` and `event_of_trigger.rs`.
+
+### Forms: store
+
+- **S23**, one more test, only for SQLite: a file `test.db` with the text "this is not a database, only text" gives `database_error`, and its bytes are the same after the call. SQLite gives its error 26 at `BEGIN IMMEDIATE`, thus before the migrations, so the variant is `Database` and not `Migration`. If S23 is already committed, S29 takes this test in `newer_schema.rs`.
+- **S24**, one unit test in `src/db.rs`: open a SQLite file in a temporary folder, clone the `Db`, call `close().await` on the pool of the first one; `is_closed()` of the pool of the copy is true.
+- S24 removes the `#[expect(dead_code, ...)]` of `pool`. If the code of S23 already reads the field, S23 removes it.
+
+### Forms: rules and families
+
+**F01**
+- Each side of the scaled image is rounded to the nearest pixel and is at least 1. `scale()` is the value before this rounding.
+- Bilinear samples use pixel centres: pixel `n` of the scaled image is at `(n + 0.5) * step - 0.5` in the image, cut to the image. `step` is the image length divided by the rounded length.
+- `to_image` takes left, top, right, bottom. It subtracts the pad and divides by the rounded size.
+- The Python worker must scale in the same way where it prepares images for an exported model (T07, T08).
+
+**R23**
+- A value below `lowest` is left out before the largest sum is found.
+- With equal solutions the older track gets the match; after that, a track gets the earlier detection. When the ties of more tracks depend on each other, the places of all tracks count, and the place of an older track counts more.
+- Overlaps are compared with 9 decimals.
+
+**R24, R25**
+- The box of a `Seen` track is the detected box of this frame, not the filtered one.
+- A lost track whose predicted box is fully out of the image gets no match by overlap. An object that comes back in less than 2 s then gets a new ID, until R06.
+- A detection that the tracker does not use because of its low score is normal work and not a fault: no count and no log line (ST-37).
+
+**R27 to R30**
+
+| Step | Text |
+| --- | --- |
+| R27 | `Moment::height()` is the height of `seen.full`, as in `feet`, not of the box of the track. Of two approach areas whose doors are equally near, the one with the lowest ID counts |
+| R28 | In a frame of a stop below 0.5 s the rule is judged as in each other frame, with the present time and distance. It can be or become true there |
+| R29 | At exactly 30 s the state of a person stays. The caller of `apply` gives times that rise; at an earlier time no time has passed |
+| R30 | The frame of the trigger is a point of the path only when its time comes. The path is halved as soon as it has 100 points, and keeps its first point. Up to 120 s the reason has seconds; above that it has whole minutes, rounded down, with no seconds: 121 s gives "2 minutes" |
+
+**R05**
+- The first box of a track is its first full box. `full` differs from the box only when R05 estimated the bottom from an earlier full height.
+- An estimated bottom below the image is cut to y 1.0. When `full` is then equal to the box, `estimated` is false.
+- The form of `estimated` in R03 and the committed tests of `zones.rs` do not change.
+- Limit: a person who first appears with hidden legs has feet at the visible bottom of the box, so the zones can be wrong until a higher box is seen.
+
+**R08, R09, R11**: the arms of `Person::event`
+
+| Step | Arm | Sentence of R-039 |
+| --- | --- | --- |
+| R08 | `FenceCrossing` leaves `return None` | Fence line |
+| R09 | `FenceCrossing`: the kind of `hit.zone` selects the sentence, `Fence` or `Yard` | Yard, with the time from `entry` to `at` |
+| R11 | `Peeking` leaves `return None`; the arm goes away | Head turned, or head not visible. `Peek` keeps which of its two rules was true and tells it by a `pub(crate)` method. `Hit` gets no field |
+
+- Each of the three steps has a test through `RuleEngine::apply`: one hit gives one event, with the full sentence.
+- R11 also corrects the doc comment of `event`, which says that the other rules give no hit yet.
+- R13 keeps the reason of an event with more than one trigger and the texts at the limits of the times.
+
+### Form: X17
+
+`tests/system/tests/t3_hot_paths.rs` has one function for each path, with the prefix `t3_` and `#[ignore]`. Each runs its path 100 times, checks that the result has the expected size, and prints `hot_path=<name> median_us=<n> max_us=<n>`. The sizes are start values.
+
+| Path | Input |
+| --- | --- |
+| `letterbox.rs` | 1920 x 1080 to 640 x 640 |
+| `nms.rs` | 8400 boxes |
+| `tracker/assign.rs` | 50 tracks and 50 detections |
+| `ring.rs` | write, take and free of one `rgb24` frame of 1280 x 720 |
+| `level.rs` | two images of 640 x 360 |
+
+A change of one of these files for speed cites this line before and after the change.
+
+### New and changed requirements
+
+No row is new.
+
+| Row | Change |
+| --- | --- |
+| R-026 | Source: add G-M5. Edge case: "first box already cut: it counts as the full box, `estimated` false, box bottom used" |
+| R-029 | Source: add G-M1. Check: add "a person who goes back for 0.5 s or more and then walks to the door gets a trigger 1.5 s after the turn, tolerance 0.3 s, also when the person is never as near as before" |
+| R-039 | Source: add G-M6. Check: add "each hit gives one event with its sentence" |
+| R-080 | Source: add G-M7. Check: add "the scaled size is rounded to the nearest pixel and is at least 1" |
+| R-150 | Source: add G-M2. Edge case: "file that is not a database: `database_error`, and the file does not change" |
+
+### Plan rows
+
+"Add" keeps the present list.
+
+| ID | Chain | Step | Reqs | Files | Uses | Refs | Proof |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| R32 | skeleton, after S22 | Start an approach again from the present place after a long stop | R-029, R-035 | crates/rules/src/approach.rs, crates/rules/tests/approach_stop.rs | crates/rules/src/engine.rs#Moment | docs/reference/digest/cards/intrusion-rules.md | `cargo test -p yw-rules --test approach_stop --locked` |
+| X17 | perf, after X09 | Measure the hot paths | - | tests/system/tests/t3_hot_paths.rs, tests/system/Cargo.toml, Cargo.lock | crates/families/src/letterbox.rs#Letterbox, crates/families/src/nms.rs#nms, crates/rules/src/tracker/assign.rs#assign, crates/framebus/src/ring.rs#Ring, services/motion/src/level.rs#changed_pixels | docs/reference/digest/cards/build-and-test-plan.md | `cargo test -p yw-system --test t3_hot_paths --locked -- --list` |
+
+| Row | Change |
+| --- | --- |
+| Chain `rules-peek` | After: `rules-fence` in place of `rules-track` |
+| S24 | Files: add `crates/store/src/db.rs` |
+| R08, R09, R11 | Files: add `crates/rules/src/engine.rs`, `crates/rules/src/reason.rs` |
+| M12 | Uses: add `crates/types/src/names.rs#stream_name`, `crates/types/src/names.rs#Stream` |
+| X15 | Uses: add `services/api/src/run.rs#start`, `crates/adapter-api/src/decode.rs#StreamSource`, `crates/adapter-api/src/infer.rs#ModelArtifact`, `crates/adapter-api/src/registry.rs#Registry` |
+
+- `chains.sh --check --strict` passes with these rows: 144 chains, 471 steps, 91 in `skeleton`, 14 waves, critical path 176.
+- X17 adds `yw-families` to the dev-dependencies of `yw-system`. `Cargo.lock` gets one line, and no package from outside is new.
+- Sizes in lines with tests: R32 about 35, X17 about 150 (estimate). S23 and S24 grow by about 20 each, R08, R09 and R11 by about 25 each (estimates).
+
+### Not tested
+
+- G-M1 with the box noise of a real camera. The scenes and the live test of build step 2 are the first check; count the approach events of persons who stand still.
+- The tests of G-M2 and G-M3 with `sqlx`. The `sqlite3` program gives error 26 for such a file; `close` and `is_closed` are public in `sqlx` 0.9.1.
+- X17, and the changes of R05, R08, R09 and R11.
+
+### Documents to change
+
+| File | Change |
+| --- | --- |
+| `decisions.md` | This revision. G-G12: the text of G-M9. G-K15: add "changed by G-M1" |
+| `standards.md` | "Exceptions": "a benchmark at T3 (step X17)" |
+| `architecture.md` | D-8: the text of G-M9. Rows `Letterbox`, `overlap`/`assign`, `Seen`, `Tracker`, `feet`, `Moment`, `Approach`, `RuleEngine`, `reason::approach`: the forms above, by reference to "Revision 13". Row `StoreError`: a file that is not a database gives `database_error` |
+| `requirements.md` | The rows of "New and changed requirements" |
+| `guardrails.md` | G-27: add "X17 prints the time of each hot path, with no limit" |
+| `plan.md` | The new and changed rows. Notes of S23, S24, R05, R08, R09, R11, R13, R32, X17, T07 and T08 that point to this revision. The output of `chains.sh` under Waves |
