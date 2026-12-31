@@ -2626,3 +2626,71 @@ No row is new.
 | `requirements.md` | The rows of "New and changed requirements" |
 | `guardrails.md` | G-27: add "X17 prints the time of each hot path, with no limit" |
 | `plan.md` | The new and changed rows. Notes of S23, S24, R05, R08, R09, R11, R13, R32, X17, T07 and T08 that point to this revision. The output of `chains.sh` under Waves |
+
+## Revision 14: a test of the write lock, and rows of the plan (2026-12-30)
+
+The architect made the choices G-N1 to G-N6. D0 to D18, A1 to A46 and the forms of Revisions 12 and 13 do not change, except the additions to S27 below. No step is new, and no committed code changes. "Read" means that the committed code of f50f82b was compared with the plan; nothing was built.
+
+### Decisions
+
+| ID | Closes | Decision | Reason | Documents and steps |
+| --- | --- | --- | --- | --- |
+| G-N1 | S27 Files | S27 gets `crates/store/src/db.rs`. | `StoreError` has no `InvalidRow` yet, and S27 adds it. | S27 |
+| G-N2 | Files of the other steps | The Files of S25, S26 and V11 to X16 stay. | Read: each part that a form of Revision 12 adds is in a file of its step. | - |
+| G-N3 | S23, G-L3 | S27 adds one unit test to `db.rs`: another connection holds the write lock for the full call. The form is below. | The code of the error shows if the lock comes before the migrations. The test needs no sleep (ST-51) and no race. | R-150; S27 |
+| G-N4 | S27 order of triggers | Triggers of one time are read in the order of the JSON names of their kinds: `approach`, `fence_crossing`, `peeking`. R12 makes events in the same order. `Event::new` does not change. | No document requires the saved order, and the kind is the key of a trigger in its event. With R12 an event of the engine is read back equal. | Ties, R-037, R-152; S27, R12 |
+| G-N5 | R08, R09, R11 Reqs | Add R-039. | Each step tests its sentence (G-M6). | R08, R09, R11 |
+| G-N6 | X17, `changed_pixels` | M03 makes `changed_pixels` of `level.rs` `pub`. | X17 calls it from another crate. The other four functions of X17 have their own rows; `assign` and `Ring` are `pub` already. | M03 |
+
+### Form: test of the write lock (G-N3, S27)
+
+A unit test in `src/db.rs`, only for SQLite, with its own file in a temporary folder, as in `a_copy_shares_the_pool`:
+
+1. A second connection makes the file (`create_if_missing(true)`) and starts a transaction with `begin_with("BEGIN IMMEDIATE")`.
+2. `Db::open` gives `database_error`.
+3. The second connection rolls back. `Db::open` then gives `Ok`.
+
+| Start of the transaction in `update_sqlite` | Where the call waits | Code in line 2 |
+| --- | --- | --- |
+| `BEGIN IMMEDIATE` | At the start | `database_error` |
+| `BEGIN` | At the first statement of the migrations | `migration_failed` |
+| No transaction | At the first statement of the migrations | `migration_failed` |
+
+- The call waits 5 s, the default of `sqlx`, so the test takes 5 s. It has no limit of its own.
+- The test passes with the committed code, because it protects code of S23. The tester gives this as the reason.
+
+### New and changed requirements
+
+No row is new.
+
+| Row | Change |
+| --- | --- |
+| R-150 | Source: add G-N3. Edge case: "write lock of the SQLite file held by another program for more than 5 s: `database_error`" |
+| R-152 | Source: add G-N4. Check: add "triggers of one time are read in the order of the names of their kinds" |
+| R-037 | Source: add G-N4. Edge case of "R-037, R-038": "triggers in time order, equal times by the name of the kind" |
+| Defaults, Ties | Add "Triggers of one event have no ID: equal times are ordered by the name of the kind" |
+
+### Plan rows
+
+"Add" keeps the present list.
+
+| Row | Change |
+| --- | --- |
+| S27 | Reqs: add R-150. Files: add `crates/store/src/db.rs`. Proof: `cargo test -p yw-store --lib --test event_read --locked` |
+| R08, R09, R11 | Reqs: add R-039 |
+
+S27 grows by about 30 lines (estimate).
+
+### Not tested
+
+- The test of G-N3 with `sqlx`. A trial with the SQLite library of Python showed where each start waits. The codes come from the code of `sqlx` 0.9.1 and `db.rs`.
+
+### Documents to change
+
+| File | Change |
+| --- | --- |
+| `decisions.md` | This revision |
+| `standards.md`, `guardrails.md` | No change |
+| `architecture.md` | Row `StoreError`: the held write lock. Row "`events.rs` of `yw-store`": the order of triggers |
+| `requirements.md` | The rows of "New and changed requirements" |
+| `plan.md` | The changed rows, and the notes of S27, R08, R09, R11, R12 and M03 |
