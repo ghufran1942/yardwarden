@@ -2245,7 +2245,7 @@ Tests with `tower::ServiceExt::oneshot`: `/nothing` and `/api/v1/nothing` give 4
 - `GET /events` gives `{"items": [Event]}` with the 50 newest events, as `EventList` (`Clone`, `Debug`, `PartialEq`, `Serialize`, `Deserialize`, `ToSchema`).
 - `EventsApi` with `#[derive(OpenApi)]`: `info` is fixed (title "Yardwarden API: events", version "1", empty description, licence `AGPL-3.0-only`), so a release does not change the file. The path has the full address `/api/v1/events` and `extensions(("x-permission" = json!("viewer")))`.
 - `docs/api/events.json` is `to_pretty_json()` plus a line break. The test compares it, and on a difference writes the correct text to `CARGO_TARGET_TMPDIR/events.json` and names that file.
-- Tests: no event gives `{"items":[]}`; two events are in order with `path[]` and `triggers[]`; `POST` gives 405; a closed database gives 500 `database_error`.
+- Tests: no event gives `{"items":[]}`; two events are in order with `path[]` and `triggers[]`; `POST` gives 405; a store that fails gives 500 `database_error`. For this the test makes the folder `<database file>-journal`, as in E15: SQLite then cannot read. `Db` has no public function that closes it.
 
 **H55, `routes/events.rs`**: `next_cursor: Option<String>` with `#[schema(required)]`; the query has `cursor` and `limit` as `Option<String>`. The route asks the store for `limit` + 1 rows to know if there is a next page. The cursor is `<start_us>_<event_id>`.
 
