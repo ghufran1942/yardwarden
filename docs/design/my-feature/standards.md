@@ -139,7 +139,7 @@ Order: digest > domain safety standard > language standard > default style.
 
 ## Exceptions
 
-Local mutation and direct index access behind a pure function signature are permitted in these measured hot paths. Each has a bounds check at its entry and a benchmark at T3.
+Local mutation and direct index access behind a pure function signature are permitted in these measured hot paths. Each has a bounds check at its entry and a benchmark at T3 (step X17).
 
 | Path | Function |
 | --- | --- |
