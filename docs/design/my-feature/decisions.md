@@ -2009,7 +2009,7 @@ The architect made the choices G-L1 to G-L24. D0 to D18, A1 to A46 and the forms
 | G-L4 | S24 to S26 division | S24 saves only a new event. S25 adds the update. S27 reads one event and the open events. S26 adds the filters. | Each step then has one behaviour. | S24, S27, S25, S26 |
 | G-L5 | D15 `Parts` | The detection service gets the path of the socket, not a `FrameReader`. It connects again after 1, 2, 4, 8, then 10 s. | After an error a reader must be made again (G-J9). | Fields of `Parts`; D15, D17 |
 | G-L6 | H50 start | `start(&Arc<Parts>)` and `router(&Arc<Parts>)`. This differs from `start(parts: Parts)` of the other services. | The tasks and the routes use the same parts. | `start` of a service; H50 |
-| G-L7 | E15 order of save and message | One task takes the events from an unbounded queue, saves each until the store has it, then sends its message. | The rules must not wait for the store, and the order stays. Tested. | E15, E16 |
+| G-L7 | E15 order of save and message | One task takes the events from an unbounded queue, saves each until the store has it, then sends its message. Changed by G-Q4: the queue has a limit and a stop. | The rules must not wait for the store, and the order stays. Tested. | E15, E16 |
 | G-L8 | V12 addresses | Only `rtsp://`, `rtsps://` and `onvif://` are accepted. `${` in an address becomes `%24{`. All listeners are on 127.0.0.1. Changed by G-P11: `srtp` has an empty `listen`. | go2rtc also reads addresses that start a program, and puts variables of the system in place of `${NAME}`. The second was seen with go2rtc 1.11.0. | R-180; V12 |
 | G-L9 | A33 password | FFmpeg gets only the address of go2rtc, `rtsp://<go2rtc host>:8554/{camera}_low`, which has no password. The camera address goes only into the go2rtc settings. | An argument is visible in the process list. | R-104; M12, V02, X06 |
 | G-L10 | G-K13 connect time | M11 logs the delay of the first frame. X06 decides by a rule: at most 1.0 s passes; more fails the test, and a replan adds a step. The limit is a start value. | X06 is the only step of its chain, so the rule must exist before it. | R-621; M11, X06 |
@@ -2287,7 +2287,7 @@ Each event is a `li` with `<h2><time dateTime="...">` (ISO text; the API gives m
 
 ### Forms: pipeline test
 
-**X15, `tests/pipeline/src/lib.rs`**: `Pipeline::start(clip: PathBuf, zones: Vec<Zone>)`, with the public fields `router` and `bus`, and `next_tracks()`. `next_tracks()` waits for the tracks message of a frame, then moves the clock by 100 ms, so no frame is dropped.
+**X15, `tests/pipeline/src/lib.rs`** (replaced by "Form: X15" of Revision 16, G-Q11): `Pipeline::start(clip: PathBuf, zones: Vec<Zone>)`, with the public fields `router` and `bus`, and `next_tracks()`. `next_tracks()` waits for the tracks message of a frame, then moves the clock by 100 ms, so no frame is dropped.
 
 | Value | Form |
 | --- | --- |
@@ -2299,7 +2299,7 @@ Each event is a `li` with `<h2><time dateTime="...">` (ISO text; the API gives m
 
 The test waits for the event message before it calls `GET /api/v1/events`.
 
-**X16**: no event for `still.mp4` with the same zones, and none for `block.mp4` with the door at x 0.0 to 0.05, from which the block moves away. `README.md` of the clips gets the recipe of `still.mp4` (2426 bytes): the command of `block.mp4` with `overlay=x=146:y=60:shortest=1`.
+**X16** (replaced by "Form: X16" of Revision 16, G-Q12): no event for `still.mp4` with the same zones, and none for `block.mp4` with the door at x 0.0 to 0.05, from which the block moves away. `README.md` of the clips gets the recipe of `still.mp4` (2426 bytes): the command of `block.mp4` with `overlay=x=146:y=60:shortest=1`.
 
 ### Texts of the CPU adapter (621f285)
 
@@ -2706,7 +2706,7 @@ The architect made the choices G-P1 to G-P14. D0 to D18, A1 to A46 and the forms
 | G-P1 | Step D17 too big | Step D17 is divided. D17 loads the model, connects one time, runs each frame and sends the message. The new step D20 connects again and logs a row of faults one time. "Tests of D17 and D20" gives each saved test its step. | The saved tests have 508 lines and the code about 120, above the limit of 600. After the division the estimates are 405 and 210. | Task of the detection service; D17, D20 |
 | G-P2 | Log capture written by hand; manifests of D17, E14, E15, H50 | The new step K34 writes `log::capture` of `yw-kit`, before step D17. D17, D20, E14, E15 and H56 use it. No `Cargo.toml` and no lock file changes. K05 keeps it; this replaces "K05 writes it" in G-B17. The test of M11 keeps its own capture. | Each service has `yw-kit`, and `yw-kit` has `tracing` and tokio. The helper has five users (ST-26). `required-tests.toml` accepts code in `log.rs` with a test in `crates/kit/tests/log.rs`. Tested. | Kit functions; K34, K05 |
 | G-P3 | Sizes of E13 to X16 | "Sizes" has the new estimates. H50 is divided: the new step H56 has `From<StoreError>` and the log lines of G-L21. The line of a refused request is "a request was refused". No other step is divided. | Only H50 has a high value above 600. The prototype of Revision 12 had no line for a refused request, and the tests of log lines grew most (M11, step D17). | `app.rs` of the API; H50, H56 |
-| G-P4 | G-L23 in the detection service | The fault state is for each camera. A frame with removed rows ends a row of frames with no result, and the reverse. `removed` in the line is the number of the first frame of the row. A lost connection gives the line "the frame bus is not there". The wait starts at 1 s again after a connection that gave a frame. | One camera with bad frames must not give a line for each frame while another camera is good. The saved tests agree with each of these rules. | Task of the detection service; D20 |
+| G-P4 | G-L23 in the detection service | The fault state is for each camera. A frame with removed rows ends a row of frames with no result, and the reverse. `removed` in the line is the number of the first frame of the row. A lost connection gives the line "the frame bus is not there". The wait starts at 1 s again after a connection that gave a frame. G-Q1: the state stays after a lost connection. | One camera with bad frames must not give a line for each frame while another camera is good. The saved tests agree with each of these rules. | Task of the detection service; D20 |
 | G-P5 | Lines that the local bus cannot cause | "a message was not sent" (D17, E14, E15) and "the engine gets no detections" (E14) stay in the code and have no test in `skeleton`. | `publish` and `subscribe` of the local bus give no error for these messages. | D17, E14, E15; note of `kit-bus` |
 | G-P6 | D19, D16 text | The text of D19 and D16 below. | The code is the rule. Read. | `RegionInput`, `Host` rows |
 | G-P7 | S27: row with no trigger; who logs `InvalidRow` | An `events` row with no trigger row is not an event: no read function gives it, and no line reports it. One row that cannot be read makes the call fail with `invalid_row`. The caller logs the error with `reason = ?error`, which has the `Problem`: H56 for each route, E15 for a save, E03 for `open_events`. | `save_event` writes an event and its triggers in one transaction, so such a row comes only from outside the program. `StoreError` has no source for `InvalidRow`, and its `Debug` text has the `Problem`. Read. | R-152; `StoreError` row; H56, E15, E03 |
@@ -3037,3 +3037,458 @@ No row is new.
 | `architecture.md` | The list of decision IDs at the top. Kit functions: `log::capture` (K34). "Rust interfaces of `skeleton`": the paragraph above the table; a new row for `capture`; the rows `StoreError`, "`events.rs` of `yw-store`", "`CameraStreams`, `settings`", "Camera task of the motion service", `RegionInput`, "`Host`, `Found`", "Task of the detection service", "`app.rs`, `openapi.rs` of the API" |
 | `requirements.md` | The list of decision IDs at the top. The rows of "New and changed requirements" |
 | `plan.md` | The new and changed rows. Notes of K34, D17, D20, S30, V14, H50, H56, M13, S26, K05, K03, R12, E03 and `api-live`. The sizes. The output of `chains.sh` under Waves |
+
+## Revision 16: gaps of D20 to W33, the stop of the event engine, route files, and the pipeline steps (2027-01-02)
+
+The architect made the choices G-Q1 to G-Q13. D0 to D18, A1 to A46 and the forms of Revisions 12 to 15 do not change, except where "Forms" below says so. One step is new in `skeleton` (A34, before X15). Eight steps are new in other chains: E18, E19 and E20 in `engine-run`; H57 and H58 in the new chain `api-groups`; C30 in the new chain `types-contract`; W35 in the new chain `web-answers`; W34 in the new chain `web-time`. No committed step is built again. The row of W32 changes only in its Reqs. "Read" means the committed code of c3b7693 (`skeleton` at step W33). "Tested" means one of four trials on a Mac with the programs of `ci/tools.lock`: a prototype of X15 and X16 on a scratch copy of c3b7693 (Clippy with `-D warnings` for the library, `cargo test`); the same copy with the correction of A34; an empty route description in `routes/session.rs` of that copy; or Node 22.16 for a time text.
+
+### Decisions
+
+| ID | Closes | Decision | Reason | Documents and steps |
+| --- | --- | --- | --- | --- |
+| G-Q1 | D20, G-P4: fault state after a lost connection | The fault state of a camera lives as long as the task. A lost connection of the frame bus does not end a row: after a new connection, a frame of the camera with the same fault gives no second line. | The code is the rule. Read. The fault is of the frames of the camera; the line "the frame bus is not there" reports the connection. | Task of the detection service |
+| G-Q2 | S25, S30 Refs | The rows of S25 and S30 stay, because the steps are committed (as G-P9). E05 and L01 get `docs/reference/digest/cards/cluster-and-failover.md`, which has S1-X48. | Refs serve the tester and the implementer of a step. Each other step with a requirement from S1-X48 is committed (C08) or has a card with the item (K13, E12, L14, H46, Q15, O16, X13). | E05, L01 |
+| G-Q3 | E14: Defaults, bad message; comment of `tracks` | Defaults: a bad message is ignored, with one `warn` line that has the topic and the code, and no value of the message. E14 is the rule for `skeleton`: one line for each message, and no count. E05 adds the count and one line for a row of messages ("Form: E05"). E02 changes the comment of `tracks` in `lib.rs` to "Track messages and saved tracks." | The code is the rule. Read. The `detail` of a refused message can name a place in the input, so the line has the code only. R-289 needs a count that a test can read. | Defaults; R-289; `live`, `tracks` row; E05, E02 |
+| G-Q4 | E15: stop, restart, queue with no limit, event that cannot be saved | Three new steps in `engine-run`, before E17. E18: the queue has at most 1,000 events (start value), and the lines show how many wait. E19: `EventQueue::close` saves and sends the waiting events for 5 s at most (start value) and logs each lost event. E20: the start sends the message of each open event again. E17 calls `close` before it stops. An event that cannot be saved keeps its place: no event is put aside. | ST-37. S1-R167 has its purpose only if a saved event also gets its message; receivers accept a message two times (R-418, Defaults Repeat). The statements of `save_event` bind only texts and numbers that both databases accept, so one event that fails alone is a fault of the program. To put it aside by a guess can lose an alert; to keep it loses none while the program runs, and a stop logs it. D5 and D10 do not change. | R-291, R-292, R-293; `EventQueue` row; E18, E19, E20, E17, E03 |
+| G-Q5 | H50: ST-55; a status that is not valid; H56 | ST-55 is for text that a person reads in a page, an alert or a push message. The `detail` of a `Problem` and the text of an error type are for a developer: the code that finds the fault writes them, and no page shows them. As coded, a `Problem` with a number that `StatusCode::from_u16` refuses is answered with 500, with its body as it is and with no line. H03 changes this: a number that is not from 400 to 599 gives 500 and one `error` line. | `app.rs`, `routes/events.rs` and the error types of the crates agree with the new text. Defaults, Error text: the pages show their own text for each code (G-G5). G-L21: a 5xx answer is logged where it is made, and only the answer finds this fault. | ST-55; `app.rs` row; H03 |
+| G-Q6 | H52: file of each address | "Files of the route groups" in `architecture.md` gives each address its file, its base and its contract file. `/live` is in `video.rs`, with its handler in `src/live.rs`. `/worker/...` is in `workers.rs`, in the contract `jobs`. `internal.rs` and `enrich.rs` have the base `/internal/v1`; H18 takes them out of `routes::router()`. `/settings` gets a row in the HTTP API table. The new chain `api-groups` (H57, H58) gives each route file its description and its contract file, and gives `groups()` all names. | Each API step has its route file and its contract file in its Files, and not `openapi.rs`, so that chains share no file (D-41). The committed `groups()` has one name, and the committed `routes::router()` puts all groups below `/api/v1`. Tested: an empty description. | HTTP API; R-323; H57, H58, H16, H18; notes of H05, H48, H49 |
+| G-Q7 | H53: `end` not in `required`; Rust link in the text of `EventId` | The new step C30 (chain `types-contract`) gives `end` of `Event` `#[schema(required)]`, and gives `EventId` a comment with no link. `docs/api/events.json` changes in the same step. W14 makes `gen/events.ts` again. Rule for all groups: a field that is `null` when it is not set is always in the answer and in `required`; no description has a Rust link. | The API always sends `end`. A contract file is for a reader with no Rust. `skeleton` does not need the step for its review: the API and the file agree, and the page accepts both forms. | R-330; `Event` row; C30, W14, H14, H57 |
+| G-Q8 | H55: cases of the query | The text of "Form: H55, as coded". H14 adds the cases to `event_pages.rs`. | The code is the rule. Read. H14 is the first step that changes `routes/events.rs` again. | R-330; `EventList` row; H14 |
+| G-Q9 | W32: form of the client; Reqs | The text of "Form: W32, as coded". The Reqs of W32 become `-`: its tests prove the form of G-L22. The new step W35 (chain `web-answers`) makes `listEvents` give `unknown_answer` for a 2xx answer with no list `items`. | The code is the rule. Read. The Reqs column serves the review, which has not run; W33 proves the reason and the zone of R-522, and W14 the other parts. With the committed code such an answer reaches the page, which then reads `items` of it and shows nothing. | R-522; W32, W35 |
+| G-Q10 | W33: texts; `Events.test.tsx` in W14; hub time zone | The text of "Form: W33, as coded". W14 gets `Events.test.tsx`, `client.ts` and `client.test.ts`. The new step W34 (chain `web-time`) shows the start of each event in the hub time zone. Until W34 the list uses the time zone of the browser, with its name in the text. | The code is the rule. Read. W14 changes the paragraphs that the committed tests compare, and it needs new calls of the client. The hub time zone comes from the settings route of H13, which `skeleton` does not have. | Defaults Time; R-535; W14, W34; notes of C04, H13 |
+| G-Q11 | X15: form against the finished code | "Form: X15" of this revision replaces part X15 of Revision 12. | Part X15 did not give the camera, the error type, the source of FFmpeg and of ONNX Runtime, and the way to know that the engine takes detections. Tested: the committed code gives the event of Revision 12. | X15 |
+| G-Q12 | X16: form against the finished code | "Form: X16" of this revision replaces part X16 of Revision 12. A third case is new: a clip that gives no frame is an error with the name of its file. | Edge case "damaged clip" of R-620 had no step. Tested. | R-620; X16 |
+| G-Q13 | X15, X16: the load of the model has no end | The new step A34, before X15: the CPU adapter starts one program at a time. | Found in the prototype. On a Mac, `free_memory` runs `vm_stat` and reads its output to the end. A program that another thread starts in the same moment gets a copy of that pipe. In the pipeline this program is FFmpeg, which does not end before the clock moves, and the clock does not move before the model is loaded. Tested: 5 of about 150 runs of two pipelines had no end without A34, and none of 400 with it. `skeleton` must have the step: without it the checks of X15 and X16 can wait with no end. | R-104; `sys.rs` row; A34 |
+
+### Forms: committed steps, as coded
+
+**D20, `run.rs` (G-Q1)**: the map of the fault states is made one time, before the first connection. A connection that is lost and made again does not change it.
+
+**E14, `live.rs` (G-Q3)**: each refused message gives the line "a message was refused" with `topic` and `code`. Each late message gives the line "a message was ignored" with `topic` and `code` = `late_message`. No line has `reason`. There is no count. E05 changes the number of lines.
+
+**H50 and H56, `app.rs` (G-Q5)**
+
+| Text in `services/api/` | Place | Kind |
+| --- | --- | --- |
+| "The address does not exist.", "The address does not have this method.", "The database did not do the call." | `app.rs` | `detail` of a `Problem` |
+| "The query must have each parameter one time.", "`limit` must be a whole number.", "`limit` must be from 1 to 200.", "`cursor` must be the `next_cursor` of a page." | `routes/events.rs` | `detail` of a `Problem` |
+
+- No page shows `detail`. The client of W32 keeps only the code.
+- `IntoResponse`: `StatusCode::from_u16` accepts 100 to 999. Another number gives the status 500. The body is the `Problem` as it was made, with its own number. There is no log line until H03.
+
+**H55, `routes/events.rs` (G-Q8)**
+
+| Query | Result |
+| --- | --- |
+| A parameter that the route does not know, also two times | Ignored |
+| `limit=%2B5`, `limit=005` | 5 rows |
+| `limit=+5` | `invalid_type`: `+` in a query is a space |
+| `limit=-0` | `out_of_range` |
+| `limit` and `cursor` are both bad | One `Problem`: that of `limit` |
+| A known parameter two times, and another one is bad | One `Problem`: "The query must have each parameter one time." |
+
+- The order of the checks is: a known parameter two times, then `limit`, then `cursor`.
+- The description of the route lists the answers 200, 400, 422 and 500, the last three with the content type `application/problem+json`.
+
+**W32, `client.ts` (G-Q9)**
+
+| Item | Behaviour |
+| --- | --- |
+| `ApiError` | `name` = "ApiError", `message` = the code, `code`. It has no other field: `detail`, `title`, `status` and `fields` of a `Problem` are not kept |
+| A body that stops after the headers | `no_connection`: the read of the text is in the same `try` as `fetch` |
+| A 2xx answer with JSON of another form | Given to the caller as it is, until W35 |
+| A status that is not 2xx, with a `Problem` | The code of the `Problem`. The status is not used |
+| Stop of a request | None. `listEvents` takes no `AbortSignal`. A page that has ended ignores the answer |
+| Query | `?cursor=` and the cursor through `encodeURIComponent`. An empty cursor gives no query |
+
+**W33, `Events.tsx` (G-Q10)**
+
+| Item | Behaviour |
+| --- | --- |
+| Text of the time | `new Intl.DateTimeFormat("en", {dateStyle: "medium", timeStyle: "full"})` of the start, in the time zone of the browser, with the name of the zone. W34 changes the zone |
+| `dateTime` of `time` | `toISOString()` of the start in milliseconds: UTC |
+| Order in a `li` | `h2` with the time; one `p` for each trigger, in the order of `triggers[]`; then one `p` with the zones |
+| Zones line | "Zones: " and the names of the zones of the triggers, in the order of `triggers[]`, each name one time, with ", " between them. Two zones with the same name give the name one time |
+| Open event | The same entry. No text tells that the event is open |
+| Order of the events | That of the answer |
+| Next page | Not asked for. W14 adds the control |
+
+### Form: A34 (G-Q13)
+
+`crates/adapters/cpu/src/sys.rs`:
+
+```rust
+/// Starts a program. One start runs at a time in this process.
+pub(crate) fn start_program(command: &mut Command) -> io::Result<Child>;
+```
+
+- `start_program` holds a private `static` `std::sync::Mutex<()>` during `command.spawn()`. A poisoned lock is used as it is.
+- `free_memory` on a Mac: `vm_stat` with `stdin` and `stderr` null and `stdout` piped, through `start_program`, then `wait_with_output()`. The result is the same as before.
+- `start` of `decode.rs` starts FFmpeg through `start_program`. Its log line and its errors do not change.
+- Cause: macOS has no call that makes a pipe closed for new programs in one operation. The standard library makes the pipe and then sets this mark, so a program that another thread starts between the two gets the pipe. Linux is not affected, and `free_memory` starts no program there.
+- Limit: a program that another crate starts in the same process is not covered. In `skeleton` only the CPU adapter starts programs.
+
+Test in `crates/adapters/cpu/tests/program_start.rs`, one `#[test]`:
+
+1. The test writes a script `wait.sh` into a temporary folder: `#!/bin/sh`, then `exec /bin/sleep 120`, with the mode 0755. `CpuDecode::new` gets its path. The script takes the arguments of FFmpeg, writes nothing, and does not end during the test.
+2. A thread that is not scoped does the work and sends the number of started programs at its end. In a `thread::scope`, 4 threads each call `open` 100 times (a file `no.mp4` of the folder, 320 x 180, `rgb24`) and keep each frame source, and 4 other threads each call `report(None)` 100 times. Then the frame sources are dropped.
+3. The test waits for the number with `recv_timeout` of 60 s. No number gives the failure "a started program holds a pipe of another program". The number must be 400.
+
+- Without A34 on a Mac, a report waits for a program that the test keeps, or the drop of a frame source waits for the log of a program that another one holds. Tested: without the lock 6 of 8 runs fail; with the lock 8 of 8 pass, each in less than 1 s.
+- On Linux the test passes with and without the code. The tester gives this as the reason, and on a Mac runs the test more than one time to see the failure.
+- After a failure the programs end by themselves after 120 s.
+
+### Form: X15 (G-Q11)
+
+`tests/pipeline/src/lib.rs`. The manifest of `yw-pipeline` has each crate that the form needs; no `Cargo.toml` and no lock file changes.
+
+```rust
+/// The time of the clock at the start: 2026-01-01T00:00:00Z.
+pub const START: i64 = 1_767_225_600_000_000;
+/// The camera of the clip.
+pub const CAMERA: &str = "018f0000-0000-7000-8000-000000000003";
+
+#[derive(Debug, thiserror::Error)]
+pub enum PipelineError { NoTool(&'static str), Start(String), NoBus }
+
+pub struct Pipeline { pub router: axum::Router, pub bus: Bus, /* private */ }
+impl Pipeline {
+    pub async fn start(clip: PathBuf, zones: Vec<Zone>) -> Result<Self, PipelineError>;
+    pub async fn next_tracks(&mut self) -> Result<Message<TracksMessage>, PipelineError>;
+}
+```
+
+| `PipelineError` | Text | Case |
+| --- | --- | --- |
+| `NoTool` | The name, then " is absent: run `bash ci/tools.sh`, then `eval \"$(bash ci/tools.sh --env)\"`" | "FFmpeg": `YW_TOOLS` is not set. "ONNX Runtime": `ORT_DYLIB_PATH` is not set (ST-59) |
+| `Start` | "the pipeline did not start: {0}" | An error of the database, the bus, the frame bus or a fixed value |
+| `NoBus` | "the bus is gone" | The subscription ended |
+
+| Value | Form |
+| --- | --- |
+| Device, model, probe camera | `018f0000-0000-7000-8000-000000000001`, `...0002`, `...0008` |
+| Database | `sqlite://<temporary folder>/pipeline.db`. The pipeline keeps the folder |
+| Bus, clock | `Bus::local()`, `Clock::set` at `START`. Each service gets a copy |
+| Order of the start | `TopicFilter::CameraTracks` is subscribed; then stream, API (`router`, then `run::start`), engine, the probe, motion, detection |
+| Probe | The engine subscribes in its task, and the local bus keeps no message. `start` publishes `DetectionsMessage` with no detection on `Topic::CameraDetections` of the probe camera, with `frame_time` 1, 2, ..., and `yield_now()` after each, until a tracks message is there. Then it starts motion and detection. This is the method of `ready` in `services/engine/tests/live.rs` |
+| Motion | `FrameWriter::bind` of `<temporary folder>/frames.sock`. A registry with only `CpuDecode::new(<YW_TOOLS>/bin/ffmpeg)`. One `CameraInput`: `CAMERA`, `StreamSource::File(clip)`, 320 x 180 |
+| Detection | A registry from `yw_adapter_cpu::register`. `frames` is the path of the socket. Model: `tests/fixtures/models/bright_block.onnx` from `CARGO_MANIFEST_DIR`, `Yolo26`, 160 x 160, output `output`, label `person`, `score_low` 0.1 |
+| `next_tracks` | Waits for the next message of `Topic::CameraTracks(CAMERA)`, passes over the answers to the probe, and then moves the clock by 100 ms. So the motion service sends the next frame only after the tracks of this one, and no frame is dropped |
+| Stop | A drop of the `Pipeline` drops the five task sets |
+
+- The zones of a test have the camera `CAMERA`.
+- `Pipeline` has no `Debug`, because `Router` and the task sets have no useful text.
+- A doc comment writes the name of the program as `` `FFmpeg` ``; Clippy refuses it without the marks (`doc_markdown`).
+
+Test in `tests/pipeline/tests/clip_to_event.rs`, one `#[tokio::test]` with one thread. Each wait has a limit of real time with `yield_now()` and `std::thread::yield_now()`, as `within` of `services/engine/tests/live.rs`.
+
+1. `capture()` of K34 first; the test keeps it.
+2. Zones from JSON: door `...0005`, name "Front door", x 0.9 to 1.0; approach area `...0006`, name "Path", x 0.05 to 0.9, with this door; both y 0.1 to 1.0.
+3. `Pipeline::start` with `tests/fixtures/clips/block.mp4`; then `bus.subscribe(TopicFilter::Event)`.
+4. 30 calls of `next_tracks`. Message n (from 0) has `frame_time` = `START` + n x 100,000 and one track: ID `<CAMERA>_1767225600000000`, label `person`, score 0.9, box left (26 + 6n) / 320, right (58 + 6n) / 320, top 60 / 180, bottom 124 / 180, each with the tolerance 0.001.
+5. One `EventMessage` on `Topic::Event`: `state` open, `revision` 1, `kinds` `[approach]`, `start` 1,767,225,601,500,000, `end` none, `reason` "Person in the approach area for 1 second, moving nearer to the door.", and the track of line 4.
+6. `GET /api/v1/events` with `tower::ServiceExt::oneshot`: status 200, `next_cursor` `null`, one item:
+
+| Field | Value |
+| --- | --- |
+| `id` | `10fdc1c8-bb51-8635-ade2-0dc6494a8f9f`, which is `EventId::for_track(CAMERA, START)` |
+| `camera_id`, `track` | `CAMERA`, `<CAMERA>_1767225600000000` |
+| `revision`, `start`, `end` | 1, 1,767,225,601,500,000, `null` |
+| `triggers` | One: `kind` `approach`, `at` = `start`, `score` 0.9, the `reason` of line 5, `zone` = `{id: ...0006, kind: approach, name: "Path"}` |
+| `path` | 8 points, at `START` + 0, 200,000, ..., 1,400,000, each with the box of its frame (n = 0, 2, ..., 14) |
+
+7. The log has no line at the level `warn` or `error`, and one `info` line "the stream ended" with `sent` = `30`.
+
+Tested: the prototype has 205 lines in `lib.rs`, and the values above are its output.
+
+### Form: X16 (G-Q12)
+
+`tests/pipeline/src/lib.rs`: `PipelineError` gets `Clip(String)`, "the clip {0} gives no frame", with the name of the file and not its folder. Before it starts a service, `start` opens the clip with `CpuDecode` in `spawn_blocking` (`FrameSpec` with `CAMERA`, `START`, 320 x 180, `rgb24`) and asks for one frame. A result that is not a frame gives `Clip`.
+
+Tests in `tests/pipeline/tests/other_clips.rs`, each with `capture()` first:
+
+| Test | Clip | Door, x | Assertions |
+| --- | --- | --- | --- |
+| A block that does not move | `still.mp4` | 0.9 to 1.0 | 30 tracks messages with one track each; then 2,000 times `yield_now()` and `std::thread::yield_now()`; no message on `TopicFilter::Event`; `GET /api/v1/events` gives `{"items": [], "next_cursor": null}` |
+| A block that moves away from the door | `block.mp4` | 0.0 to 0.05 | The same |
+| A clip that gives no frame | A file `damaged.mp4` with the text "this is not a video", and an absent file `absent.mp4`, both in a temporary folder | 0.9 to 1.0 | `start` gives an error with the text "the clip damaged.mp4 gives no frame", and the same with `absent.mp4` |
+
+- The approach area is x 0.05 to 0.9 in each test.
+- `tests/fixtures/clips/still.mp4`: 2426 bytes. `README.md` of the clips gets its recipe: the command of `block.mp4` with `overlay=x=146:y=60:shortest=1`. Tested: the FFmpeg of `ci/tools.lock` gives 2426 bytes, and gives `block.mp4` again with the same bytes.
+- Under `cargo test` the three tests run in one process, one after the other, because each holds the `Capture`. Two pipelines in one process need A34.
+
+### Form: E05 (G-Q3), chain `engine-live`
+
+`live.rs`: one state for each topic, as in D20: no fault, or the code of the last refused or late message and the number of messages of the row.
+
+| Message | Line | New state |
+| --- | --- | --- |
+| Refused or late, and the state does not have this code | The line of E14 with `topic` and `code` | This code, count 1 |
+| Refused or late, and the state has this code | None | The count rises by 1 |
+| Accepted, or another code, and the count of the row is 2 or more | `warn` "messages were ignored" with `topic`, `code` and `count` of the row that ends | No fault, or the new row |
+| Accepted, and the count is 1 | None | No fault |
+
+- "Counted" in R-289 is the field `count`.
+- Test in `services/engine/tests/late.rs`: three messages with an older `frame_time`, then a newer one: one line "a message was ignored", one line "messages were ignored" with `count` = `3`, and the tracks and events of the run without the three messages. One late message, then a newer one: one line "a message was ignored" and no second line.
+
+### Forms: event queue (G-Q4), chain `engine-run`
+
+All tests are in `services/engine/tests/persist.rs`, with its rig.
+
+**E18, `persist.rs`**
+
+```rust
+/// The most events that wait in the queue (start value).
+pub const QUEUE_LIMIT: usize = 1_000;
+impl EventQueue {
+    pub fn push(&self, event: Event);  // does not wait
+    pub fn waiting(&self) -> usize;    // the events in the queue, without the one that the task saves now
+}
+```
+
+- The channel is `tokio::sync::mpsc::channel(QUEUE_LIMIT)`. `push` uses `try_send`. `waiting` is `max_capacity()` minus `capacity()`.
+
+| Case | Line | Level, fields |
+| --- | --- | --- |
+| `push` with 1,000 events in the queue | "an event was not saved: the queue is full" | error: `event`, `revision`, `waiting` |
+| `push` after the end of the task | "an event was not saved: the task of the store stopped" | error: `event`, as in E15 |
+| A save that fails | "an event was not saved" | warn: `event`, `revision`, `code`, `reason`, `waiting` |
+
+- A refused event has no row and no message. A later revision of the event has all parts of it.
+- No event is put aside. While a save fails, each later event waits, also that of another camera. A stop (E19) or a restart ends this.
+- Tests: the helper `warned` of the committed tests also asserts `waiting`: 0 for a lone event, 1 for the first of two. New: the store fails; one push; after the first line, 1,000 pushes: `waiting()` is 1,000; one more push gives the line of a full queue with `waiting` = `1000`; the store works again: 1,001 messages in the order of the pushes, `waiting()` is 0, and the refused event is not in the store.
+
+**E19, `persist.rs`, `live.rs`, `run.rs`**
+
+```rust
+/// The longest time that `close` gives the store (start value).
+pub const STOP_LIMIT: Duration = Duration::from_secs(5);
+impl EventQueue { pub async fn close(&self) -> usize; }            // persist.rs
+pub(crate) fn start(parts: &Arc<Parts>, tasks: &mut JoinSet<()>) -> EventQueue;  // live.rs
+pub fn start_with_queue(parts: Parts) -> (JoinSet<()>, EventQueue); // run.rs
+pub fn start(parts: Parts) -> JoinSet<()>;                          // run.rs, as before: the first part of `start_with_queue`
+```
+
+| After `close` | Behaviour |
+| --- | --- |
+| `push` | Refused: `error` "an event was not saved: the queue is closed" with `event`, `revision` |
+| The task | Saves and sends the events that wait, in their order. A wait between two tries ends at once, and the waits start at 1 s again: tries at 0, 1 and 3 s after the call. No try starts 5 s or more after the call, on `Clock::monotonic` |
+| Each event that is left at 5 s | `error` "an event was lost at the stop" with `event`, `revision`: first the event in work, then the queue in its order. Then the task ends |
+| Result of `close` | The number of lost events, when the task has ended. 0 when each event is saved and sent |
+| A second `close`, also on a copy | Waits for the same end, then gives 0 |
+| The task ended before the call | 0 at once |
+
+- The queue tells the task with a `tokio::sync::watch` channel, and the task gives the number back with a second one. The time of the call is the time at which the task sees the change.
+- `start(parts)` keeps its behaviour: a drop of its task set loses the waiting events with no line. A program uses `start_with_queue` and `close`.
+- Tests: three pushes, then `close` gives 0, with three rows and three messages in the order of the pushes; a push after `close` gives its line, no row and no message; with a store that fails and two events, `close` gives lines of a failed save at 0, 1 and 3 s, and at 5 s gives 2 and the two lines of lost events in the order of the queue, and the task has ended; with a store that works again before 1 s, `close` gives 0 and both messages; `start_with_queue` gives the queue of the service: a push gives its message, and `close` gives 0.
+
+**E20, `persist.rs`**
+
+- Before the first event of the queue, the task reads `open_events` and sends the `EventMessage` of each: the oldest start first, equal starts by rising ID. The message has the time of the clock at the send.
+- Then one `info` line "the open events were sent again" with `count`, also with 0.
+- A read that fails gives `warn` "the open events were not read" with `code` and `reason = ?error`, and is tried again after 1, 2, 4, 8, then 10 s. The events of the queue wait.
+- A `close` ends the tries of the read: the next start sends the messages. The task then goes on with the queue.
+- Limit: a stop after the save of a revision with an end and before its message loses that message. The event is closed in the store, so the start does not send it. The message of each earlier revision was sent, or is sent again while the event is open.
+- E03 uses the same read and sends no second message.
+- Tests: a store with two open events and one closed event, saved before the start: two messages in the order of the starts, then the line with `count` = `2`, then the message of a pushed event; a store that fails at the start gives lines at 0, 1 and 3 s and no message, and then, when it works, the open events and after them the pushed event. The rigs of `persist.rs` and of `services/engine/tests/live.rs` wait for the line "the open events were sent again" before they make the store fail; no assertion of a committed test changes.
+
+**E17, `main.rs`**: the program starts the service with `start_with_queue`. After SIGTERM or SIGINT it awaits `close()`, then `shutdown()` of the task set, and then ends with exit 0, also when `close` gave a number above 0.
+
+### Forms: API service
+
+**H03, `app.rs` (G-Q5)**, chain `api-auth`: in `IntoResponse`, a `Problem` with a number that is not from 400 to 599 gives the status 500, its body as it was made, and one `error` line "a problem has no error status" with `code` and `status`. Tests in `services/api/tests/api_errors.rs`: the numbers 0, 99, 200, 399, 600 and 1000 each give 500 and one line; 400 and 599 keep their status and give no such line.
+
+**H14, tests (G-Q8)**, chain `api-events`: H14 adds the rows of "H55, as coded" to `services/api/tests/event_pages.rs`. They pass before the code of H14; the tester gives this as the reason.
+
+**H57, H58: descriptions of the route groups (G-Q6)**, chain `api-groups`
+
+Each route file other than `events.rs` gets:
+
+```rust
+/// The description of the routes of this group.
+#[derive(OpenApi)]
+#[openapi(info(
+    title = "Yardwarden API: <group>",
+    version = "1",
+    description = "",
+    license(name = "AGPL-3.0-only", identifier = "AGPL-3.0-only")
+))]
+pub(crate) struct <Group>Api;
+```
+
+- `<group>` is the name of the file. `<Group>` is this name with a capital first letter: `AlertsApi`, `RuletestApi`. `workers.rs` has `WorkersApi` with the title of `jobs`.
+- `groups()` of `openapi.rs` gives each name with `<Group>Api::openapi()`, in the order of the letters. `jobs` is `JobsApi::openapi().merge_from(WorkersApi::openapi())`. There is no name `workers`.
+- Each new name gets `docs/api/<group>.json`: `to_pretty_json()` and a line break, with `"paths": {}`.
+
+| Step | Files of `routes/` | Names in `groups()` after the step |
+| --- | --- | --- |
+| H57 | `alerts`, `audit`, `backup`, `cameras`, `cluster`, `community`, `devices`, `enrich`, `evidence`, `guests`, `health`, `internal`, `jobs`, `labels` | 15, with `events` |
+| H58 | `models`, `modes`, `people`, `playback`, `recording`, `routines`, `ruletest`, `search`, `session`, `settings`, `setup`, `talk`, `users`, `video`, `workers`, `zones` | 30 |
+
+- Test `services/api/tests/groups.rs`: the names of `groups()` are the list, in its order; each description is equal to its file, and on a difference the test writes the correct text to `CARGO_TARGET_TMPDIR/<group>.json` and names that file, as in H53; no description has the character `[` with a backtick after it, which is the start of a Rust link.
+- From H58 on, a step of a route group changes its route file and its contract file only. It adds its paths to the `paths(...)` of its `<Group>Api`. A path has its full address and `x-permission` (ST-32).
+- Tested: a description with no path compiles, and gives `"paths": {}` and `"components": {}`. `merge_from` keeps the `info` of the first description.
+
+**H16, H18 (G-Q6)**
+
+- H16 (chain `api-live`) declares `GET /live` in `routes/video.rs` and in the description `video`. The handler and its task are in `src/live.rs`.
+- H18 (chain `api-internal`) changes `routes/mod.rs`: `routes::router()` does not merge `internal` and `enrich`. A new `pub(crate) fn internal() -> Router<Arc<Parts>>` merges these two. `app.rs` nests it at `/internal/v1` in the router of the internal and the device listener. The paths of the two descriptions have the full address `/internal/v1/...`.
+
+### Form: C30 (G-Q7), chain `types-contract`
+
+- `crates/types/src/event.rs`: the field `end` of `Event` gets `#[schema(required)]`. The JSON form and the reader do not change.
+- `crates/types/src/ids.rs`: the comment of `EventId` is "ID of an event: UUID version 8, computed from the camera and the number of the track."
+- `docs/api/events.json`: `required` of `Event` has `end` after `start`; the description of `EventId` is the new text. The test of H53 writes the correct file to `CARGO_TARGET_TMPDIR/events.json`.
+- Test `crates/types/tests/event_schema.rs`: the schema of `Event` (`utoipa::PartialSchema`) as JSON has `end` in `required`, and `end` is an `Instant` or `null`; the description of `EventId` has no `[` with a backtick after it.
+- `web/src/api/gen/events.ts` is older than the contract file until W14 makes it again. No check compares the two before W14.
+
+### Forms: web pages
+
+**W35, `client.ts` (G-Q9)**, chain `web-answers`: after the JSON of a 2xx answer is read, `listEvents` gives `ApiError("unknown_answer")` when the value is not an object with a list `items`. The elements are not checked: the contract test of the API covers them (ST-33). Tests in `client.test.ts`, each with the status 200: `{}`, `{"items": null}`, `{"items": {}}`, `[]`, `"text"` and `null` give `unknown_answer`; the two good answers of the committed test stay.
+
+**W14 (G-Q7, G-Q10)**, chain `web-events`
+
+- Files: also `web/src/pages/Events.test.tsx`, `web/src/api/client.ts` and `web/src/api/client.test.ts`.
+- W14 makes `gen/events.ts` again; `end` is then a necessary field. The case "absent" of the test "show an open event" goes, with this reason in the commit message; the case `null` stays.
+- The tests of `Events.test.tsx` that compare all paragraphs of an entry change with the new content of an entry. No other assertion of that file is removed.
+- `client.ts` gets the calls of the event page. Each new call gives the codes of "Form: W32, as coded".
+
+**W34 (G-Q10)**, chain `web-time`
+
+```ts
+// web/src/logic/time.ts
+export function instantText(micros: number, timeZone: string): string;
+// web/src/api/client.ts
+export type Settings = components["schemas"]["Settings"]; // from gen/settings.ts
+export function getSettings(): Promise<Settings>;
+```
+
+- `instantText` is `new Intl.DateTimeFormat("en", {dateStyle: "medium", timeStyle: "full", timeZone})` of the time in milliseconds. A zone name that the browser refuses (`RangeError`) gives the text for `UTC`.
+- `getSettings` reads `GET /api/v1/settings`. Its errors are those of `listEvents`. The answer has `time_zone`, an IANA name.
+- `Events.tsx` asks for the settings and for the events at the same time. It shows `loading` until both are there, and `failed` when one call fails. The text of `time` is `instantText(event.start, settings.time_zone)`. `dateTime` stays the ISO text in UTC.
+
+| Start | `time_zone` | Text |
+| --- | --- | --- |
+| 1,767,229,201,500,000 | `Europe/Berlin` | "Jan 1, 2026, 2:00:01 AM Central European Standard Time" |
+| The same | `America/New_York` | "Dec 31, 2025, 8:00:01 PM Eastern Standard Time" |
+| The same | `UTC`, and a name that is refused | "Jan 1, 2026, 1:00:01 AM Coordinated Universal Time" |
+
+- A test compares a text after it makes each white-space character a normal space, because versions of ICU differ in this character. Tested: Node 22.16 gives the three texts with normal spaces, and a `RangeError` for `Mars/Phobos` and for an empty name.
+- Tests: `web/src/logic/time.test.ts` with the table; `client.test.ts` for `getSettings`; `Events.test.tsx`: the two zones of the table give their texts in the `time` of an entry, and a failed settings call gives `failed`.
+- W34 needs `docs/api/settings.json` of H13 with `GET /settings` and the field `time_zone` for each role.
+
+### Sizes
+
+The method of Revision 15. For A34, X15 and X16 the code is that of the prototype.
+
+| Step | Code | Tests | Sum | High value | Revision 15 |
+| --- | --- | --- | --- | --- | --- |
+| A34 | 25 | 75 | 100 | 125 | - |
+| X15 | 205 | 150 | 355 | 445 | 340, high 425 |
+| X16 | 35 | 170 | 205 | 255 | 115, high 145 |
+| E18 | 30 | 110 | 140 | 175 | - |
+| E19 | 90 | 200 | 290 | 365 | - |
+| E20 | 45 | 150 | 195 | 245 | - |
+| H57 | 200 | 90 | 290 | 365 | - |
+| H58 | 215 | 20 | 235 | 295 | - |
+| C30 | 5 | 45 | 50 | 65 | - |
+| W35 | 12 | 45 | 57 | 70 | - |
+| W34 | 75 | 190 | 265 | 330 | - |
+
+- Added to steps that exist: E05 about 60 lines, H03 about 35, H14 about 40, E02 1 line. No step has a high value above 600.
+- `docs/api/*.json`, `still.mp4` and lock files are not counted.
+
+### New and changed requirements
+
+| Row | Change |
+| --- | --- |
+| R-291 | New: the limit and the count of the event queue (E18) |
+| R-292 | New: the stop of the event queue (E19) |
+| R-293 | New: the messages of open events at the start (E20) |
+| R-535 | New: the event list shows times in the hub time zone (W34) |
+| R-104 | Source: add G-Q13. Check: add "while 400 programs start and stay, each of 400 calls of `report` returns, and each program stops" |
+| R-289 | Source: add G-Q3. Check: "A row of messages with an older `frame_time` than the last one gives one line 'a message was ignored' and, at its end, one line 'messages were ignored' with the number of the row in `count`; the tracks and events are those of the run without these messages" |
+| R-323 | Source: add G-Q6, G-Q7. Check: add "`groups()` has the 30 names; no description has a Rust link" |
+| R-330 | Source: add G-Q7, G-Q8. Check: add "`end` is in `required` of `Event`", and the rows of "H55, as coded" |
+| R-522 | Source: add G-Q9, G-Q10. Check: add "W33: the list shows the time of the start, one sentence for each trigger, and the names of the zones. W35: a 2xx answer with no list `items` gives `unknown_answer`. W14: the path, the rule, the score and the buttons" |
+| R-620 | Source: add G-Q11, G-Q12. Check: add "a clip that gives no frame gives an error with the name of its file" |
+| Defaults, "Error behaviour, bad message" | "Ignore it, with one `warn` line that has the topic and the code, and no value of the message. A row of messages of one topic with the same code gives one line, and a count at its end, from the step that adds the count (E05 for the engine)" |
+| Defaults, "Empty and missing input" | Add "A field of an answer that is `null` when it is not set is always present, and is in `required` of its schema (G-Q7)" |
+| Defaults, "Time" | Add "Until W34 the event list uses the time zone of the browser. The hub time zone is `time_zone` of the general settings, an IANA name, with the default `UTC` (G-Q10)" |
+| Defaults, "Log" | Add "An answer that is made from a `Problem` with a number that is not from 400 to 599 has the status 500 and one `error` line (H03, G-Q5)" |
+| Edge cases | New rows for R-291, R-292, R-293 and R-535 |
+
+### Plan rows
+
+"Add" keeps the present list. A34 comes after W33 and before X15. E18, E19 and E20 come before E17. H57 comes before H58.
+
+| ID | Chain | Step | Reqs | Files | Uses | Refs | Proof |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A34 | skeleton | Start one program at a time in the CPU adapter | R-104 | crates/adapters/cpu/src/sys.rs, crates/adapters/cpu/src/decode.rs, crates/adapters/cpu/tests/program_start.rs | crates/adapters/cpu/src/report.rs#report, crates/adapter-api/src/decode.rs#DecodeAdapter, crates/adapter-api/src/decode.rs#StreamSource, crates/adapter-api/src/decode.rs#FrameSpec | docs/reference/digest/cards/hardware-adapters.md | `cargo test -p yw-adapter-cpu --test program_start --locked` |
+| E18 | engine-run | Limit the queue of events that wait for the store | R-291 | services/engine/src/persist.rs, services/engine/tests/persist.rs | crates/store/src/events.rs#save_event, crates/kit/src/log.rs#capture | docs/reference/digest/cards/video-to-alert-pipeline.md | `cargo test -p yw-engine --test persist --locked` |
+| E19 | engine-run | Save the waiting events before a stop | R-292 | services/engine/src/persist.rs, services/engine/src/live.rs, services/engine/src/run.rs, services/engine/tests/persist.rs | crates/kit/src/clock.rs#Clock, crates/kit/src/log.rs#capture, crates/store/src/events.rs#find_event | docs/reference/digest/cards/video-to-alert-pipeline.md | `cargo test -p yw-engine --test persist --locked` |
+| E20 | engine-run | Send the messages of open events again at the start | R-293 | services/engine/src/persist.rs, services/engine/tests/persist.rs, services/engine/tests/live.rs | crates/store/src/events.rs#open_events, crates/types/src/msg.rs#EventMessage, crates/kit/src/log.rs#capture | docs/reference/digest/cards/video-to-alert-pipeline.md, docs/reference/digest/cards/health-and-alert-delivery.md | `cargo test -p yw-engine --test persist --test live --locked` |
+| H57 | api-groups | Describe the route groups from alerts to labels | R-323 | services/api/src/routes/, services/api/src/openapi.rs, services/api/tests/groups.rs, docs/api/alerts.json, docs/api/audit.json, docs/api/backup.json, docs/api/cameras.json, docs/api/cluster.json, docs/api/community.json, docs/api/devices.json, docs/api/enrich.json, docs/api/evidence.json, docs/api/guests.json, docs/api/health.json, docs/api/internal.json, docs/api/jobs.json, docs/api/labels.json | docs/api/events.json | docs/reference/digest/cards/services-architecture.md | `cargo test -p yw-api --test groups --locked` |
+| H58 | api-groups | Describe the route groups from models to zones | R-323 | services/api/src/routes/, services/api/src/openapi.rs, services/api/tests/groups.rs, docs/api/models.json, docs/api/modes.json, docs/api/people.json, docs/api/playback.json, docs/api/recording.json, docs/api/routines.json, docs/api/ruletest.json, docs/api/search.json, docs/api/session.json, docs/api/settings.json, docs/api/setup.json, docs/api/talk.json, docs/api/users.json, docs/api/video.json, docs/api/zones.json | docs/api/events.json | docs/reference/digest/cards/services-architecture.md | `cargo test -p yw-api --test groups --locked` |
+| C30 | types-contract | Make the end of an event a necessary field of its description | R-330 | crates/types/src/event.rs, crates/types/src/ids.rs, crates/types/tests/event_schema.rs, docs/api/events.json | services/api/tests/events.rs | docs/reference/digest/cards/services-architecture.md | `cargo test -p yw-types --test event_schema --locked && cargo test -p yw-api --test events --locked` |
+| W35 | web-answers | Refuse an answer that is not a list of events | R-522 | web/src/api/client.ts, web/src/api/client.test.ts | web/src/api/gen/events.ts | docs/reference/digest/cards/live-view-and-playback.md | `npm --prefix web test -- src/api/client.test.ts` |
+| W34 | web-time | Show the times of the event list in the hub time zone | R-535 | web/src/logic/time.ts, web/src/logic/time.test.ts, web/src/api/client.ts, web/src/api/client.test.ts, web/src/api/gen/settings.ts, web/src/pages/Events.tsx, web/src/pages/Events.test.tsx | docs/api/settings.json, web/src/text/events.ts | docs/reference/digest/cards/live-view-and-playback.md | `npm --prefix web test -- src/logic/time.test.ts src/api/client.test.ts src/pages/Events.test.tsx && cd web && npm exec --no -- openapi-typescript ../docs/api/settings.json \| npm exec --no -- prettier --stdin-filepath settings.ts \| cmp - src/api/gen/settings.ts` |
+
+| Chain | Scope | After |
+| --- | --- | --- |
+| types-contract | The description of an event has its end as a necessary field and no Rust link | skeleton |
+| api-groups | Each route group has its description and its contract file | types-contract |
+| web-answers | The API client refuses a good status with an answer that is not a list of events | skeleton |
+| web-time | The event list shows its times in the hub time zone | web-base, api-cameras, web-answers |
+
+| Row | Change |
+| --- | --- |
+| Chain `api-auth` | After: add `api-groups` |
+| Chain `web-events` | After: add `web-time` |
+| X15 | Uses: add `crates/adapters/cpu/src/decode.rs#CpuDecode`, `crates/kit/src/bus.rs#Bus`, `crates/kit/src/log.rs#capture`, `crates/types/src/msg.rs#DetectionsMessage`, `crates/types/src/msg.rs#EventMessage`, `crates/types/src/topic.rs#TopicFilter`, `crates/types/src/ids.rs#EventId`, `services/motion/src/run.rs#CameraInput` |
+| X16 | Uses: add `crates/adapters/cpu/src/decode.rs#CpuDecode`, `crates/adapter-api/src/decode.rs#FrameSpec`, `crates/kit/src/log.rs#capture`, `crates/types/src/topic.rs#TopicFilter`, `services/api/src/app.rs#router` |
+| E17 | Uses: add `services/engine/src/run.rs#start_with_queue`, `services/engine/src/persist.rs#EventQueue` |
+| E02 | Files: add `services/engine/src/lib.rs` |
+| E05 | Refs: add `docs/reference/digest/cards/cluster-and-failover.md`. Uses: add `crates/kit/src/log.rs#capture` |
+| L01 | Refs: add `docs/reference/digest/cards/cluster-and-failover.md` |
+| H03 | Files: add `services/api/tests/api_errors.rs`. Uses: add `crates/types/src/problem.rs#Problem`, `crates/kit/src/log.rs#capture` |
+| H14 | Files: add `services/api/tests/event_pages.rs` |
+| H16 | Files: add `services/api/src/routes/video.rs`, `docs/api/video.json` |
+| H18 | Files: add `services/api/src/routes/mod.rs` |
+| W14 | Files: add `web/src/pages/Events.test.tsx`, `web/src/api/client.ts`, `web/src/api/client.test.ts`. Uses: add `web/src/logic/time.ts` |
+| W32 | Reqs: `-` in place of R-522 |
+
+- `chains.sh --check --strict` passes with these rows: 148 chains, 486 steps, 97 in `skeleton`, 14 waves, critical path 182. The output is under Waves in `plan.md`.
+
+### Notes of later chains
+
+| Chain | Note |
+| --- | --- |
+| `engine-live` (E03) | E20 reads the open events and sends their messages. E03 gives the same events to the rules and sends no second message (G-Q4) |
+| `engine-live` (E05, E02) | "Form: E05"; the comment of `tracks` (G-Q3) |
+| `deploy-compose` (U02) | The container of the event engine has a stop time of 10 s or more, which is the default of Compose: `close` needs 5 s (G-Q4) |
+| `api-auth` (H05) | `/api/v1/openapi.json` joins the descriptions of `groups()` (G-Q6) |
+| `types` (C04), `api-cameras` (H13) | The general settings have `time_zone`, an IANA name with the default `UTC`. `GET /api/v1/settings` gives it to each role (G-Q10) |
+| `api-models` (H48), `api-devices` (H49), to decide before the chain starts | `workers.rs` has `/worker/...` and `GET /worker/v1/ca` for the worker listener only, and `devices.rs` has `POST /join/v1/device` for the join listener only. The chain decides how each gets its own router; H48 and H49 do not have `app.rs` and `routes/mod.rs` (D-46, D-49, D-55) |
+| `web-live`, `web-playback`, to decide before the chain starts | The pages of R-510 to R-521 show times in the hub time zone. The chain decides if it comes after `web-time` and uses `instantText` (G-Q10) |
+| `web-base` (W03) | A new call of the client is in the Files of its step, as in W14 and W34. W03 has `client.ts` only in its Uses: to decide before the chain starts |
+
+### Not tested
+
+- E18, E19, E20 and E05. The forms come from the committed code of `persist.rs` and `live.rs` and from their tests.
+- H57 and H58 with all 30 names, and the changes of H16 and H18. One empty description was tried.
+- C30: the text that `utoipa` gives for `required` with `#[schema(required)]` on `end`. `next_cursor` of H55 has the same mark and is in `required`.
+- W34 and W35. The three time texts come from Node 22.16.
+- A34 on Linux. The prototype of X15 and X16 ran on a Mac only; the CI run is the first test on Linux.
+- X16 with the test of a damaged clip under nextest. The three tests ran under `cargo test`.
+
+### Documents to change
+
+| File | Change |
+| --- | --- |
+| `decisions.md` | This revision. G-L7: add "changed by G-Q4". Parts X15 and X16 of Revision 12: add "replaced by G-Q11, G-Q12". G-P4: add "G-Q1" |
+| `standards.md` | ST-55 |
+| `architecture.md` | The list of decision IDs at the top. "Rust interfaces of `skeleton`": the paragraph above the table; the rows "Task of the detection service", "`live`, `tracks` of the engine", `EventQueue`, "`app.rs`, `openapi.rs` of the API", `EventList`, `sys.rs`; new rows for `Pipeline` and for the web client. Types: `Event`. HTTP API: the row `/settings`, the rule for `null` fields, and "Files of the route groups" |
+| `requirements.md` | The list of decision IDs at the top. The rows of "New and changed requirements" |
+| `guardrails.md` | No change |
+| `plan.md` | The new and changed rows and chains. Notes of A34, X15, X16, E18 to E20, E17, E05, E02, E03, H03, H14, H16, H18, H57, H58, H05, C30, W14, W32, W34, W35 and U02. "Build steps of S1". The list "To decide before the chain starts". The output of `chains.sh` under Waves |
