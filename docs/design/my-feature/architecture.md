@@ -1,6 +1,6 @@
 # Architecture: my-feature
 
-`D-n` is a design decision of this file. `D0` to `D18`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20`, `G-F1` to `G-F11`, `G-G1` to `G-G20`, `G-H1` to `G-H18`, `G-I1` to `G-I15`, `G-J1` to `G-J14`, `G-K1` to `G-K22`, `G-L1` to `G-L24`, `G-M1` to `G-M12`, `G-N1` to `G-N6` and `G-P1` to `G-P14` are entries of `decisions.md`.
+`D-n` is a design decision of this file. `D0` to `D18`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20`, `G-F1` to `G-F11`, `G-G1` to `G-G20`, `G-H1` to `G-H18`, `G-I1` to `G-I15`, `G-J1` to `G-J14`, `G-K1` to `G-K22`, `G-L1` to `G-L24`, `G-M1` to `G-M12`, `G-N1` to `G-N6`, `G-P1` to `G-P14` and `G-Q1` to `G-Q13` are entries of `decisions.md`.
 "Start value" has the meaning that `decisions.md` gives it.
 
 ## Scope
@@ -147,7 +147,7 @@ The text of each value error of `yw-types` that has a `Problem` code starts with
 | `track` | Text of `TrackId` |
 | `revision` | Whole number from 1 to 4294967295 (G-H11). Rises by 1 at each new trigger and at the close |
 | `start` | Time of the first trigger. When read: another value gives `invalid_event`, an absent one `missing_field` (G-H9). The recorder has only 10 s in memory before it (S1-C42) |
-| `end` | `null` while the event is open; then the time of the last frame with the person (R-038) |
+| `end` | `null` while the event is open; then the time of the last frame with the person (R-038). The JSON always has the field. From C30 it is in `required` of the schema (G-Q7) |
 | `triggers[]` | `{kind, at, zone, score, reason}`, in time order, each kind one time, one at least. `zone` is a `ZoneRef`. `score` is the score of the person in the trigger frame |
 | `path[]` | `{at, box}`, 100 points at most, in time order, from the start of the track |
 
@@ -278,7 +278,7 @@ The forms and the cases of each item are in "Forms" of "Revision 11" in `decisio
 
 ### Rust interfaces of `skeleton`
 
-The cases of the items of C29, A20 to A33, F01, F02, R03 and R22 to R31 are in "Forms" of "Revision 11" in `decisions.md`, by step. Those of S22 to S29, V11, V12, M10, M11, D15 to D19, E13 to E16 and H50 to H55 are in the paragraphs "Forms" of "Revision 12", which also has the forms of S28, W31 to W33, X15 and X16. "Revision 13" adds to the forms of F01, R23 to R25, R27 to R30, S23 and S24, and has those of R32, R05, R08, R09, R11 and X17. "Revision 15" has the forms of K34, D20, S30, V14, H56 and M13, the division of D17 and of H50, and the text of the committed steps S27, V12, M11, D19 and D16. A newer revision goes before the older ones.
+The cases of the items of C29, A20 to A33, F01, F02, R03 and R22 to R31 are in "Forms" of "Revision 11" in `decisions.md`, by step. Those of S22 to S29, V11, V12, M10, M11, D15 to D19, E13 to E16 and H50 to H55 are in the paragraphs "Forms" of "Revision 12", which also has the forms of S28, W31 to W33, X15 and X16. "Revision 13" adds to the forms of F01, R23 to R25, R27 to R30, S23 and S24, and has those of R32, R05, R08, R09, R11 and X17. "Revision 15" has the forms of K34, D20, S30, V14, H56 and M13, the division of D17 and of H50, and the text of the committed steps S27, V12, M11, D19 and D16. "Revision 16" has the forms of A34, X15, X16, E05, E17 to E20, H03, H57, H58, C30, W34 and W35, and the text of the committed steps D20, E14, H50, H56, H55, W32 and W33; its forms of X15 and X16 replace those of Revision 12. A newer revision goes before the older ones.
 
 | Item | Form | Step |
 | --- | --- | --- |
@@ -301,7 +301,7 @@ The cases of the items of C29, A20 to A33, F01, F02, R03 and R22 to R31 are in "
 | `ModelFamily`, `NumberFormat` | Enums in `crates/types/src/model.rs`: `Yolo26`, `Rfdetr`, `Yolox`; `Fp32`, `Fp16`, `Int8`. JSON: the names in lower case. `Copy`, `Ord`, `Hash`, `Serialize`, `Deserialize`, `ToSchema` (G-K1). C06 adds the other families | C29 |
 | `ModelArtifact` | `{id: ModelId, file: PathBuf, family: ModelFamily, width: u32, height: u32, outputs: Vec<String>, labels: Vec<Label>, score_low: Score}`. `Clone`, `Debug`, `PartialEq`. Public fields, no constructor with all fields (G-I7) | A20 |
 | `StreamSource`, `FrameSpec` | `Url(Secret<String>)` or `File(PathBuf)`; `Debug` does not show the address. `{camera: CameraId, start: Instant, width: u32, height: u32, format: PixelFormat}`; `Copy` | A21 |
-| `sys.rs` of the CPU adapter | `default_library() -> PathBuf`: `ORT_DYLIB_PATH`, else the system name of the library. `load(&Path) -> Result<Environment, AdapterError>`: one library for each process; the same path gives the same environment; another path after a good load gives `Unavailable`; a failed load can be tried again (G-K8). When the library loads but its environment cannot be made, only the same path can be tried again; for another path the process starts again (G-L14). `free_memory() -> u64`: 0 when the system does not tell it | A25, A26 |
+| `sys.rs` of the CPU adapter | `default_library() -> PathBuf`: `ORT_DYLIB_PATH`, else the system name of the library. `load(&Path) -> Result<Environment, AdapterError>`: one library for each process; the same path gives the same environment; another path after a good load gives `Unavailable`; a failed load can be tried again (G-K8). When the library loads but its environment cannot be made, only the same path can be tried again; for another path the process starts again (G-L14). `free_memory() -> u64`: 0 when the system does not tell it; on a Mac it runs `vm_stat`. From A34, `start_program(&mut Command) -> io::Result<Child>` is `pub(crate)` and lets one start run at a time in the process; `free_memory` and the start of FFmpeg use it, because on a Mac a program that starts in the same moment gets the pipe of the other one (G-Q13) | A25, A26, A34 |
 | `report.rs` of the CPU adapter | `report(measured_dps: Option<f64>) -> AdapterReport`: `id` "cpu", the three families, `fp32` only (G-K12). `speed(images: usize, time: Duration) -> Option<f64>`: `None` for a time of 0. The time comes from `std::time::Instant` (G-K11) | A26, A28 |
 | `CpuInference` | `new(library: &Path) -> Result<Self, AdapterError>`, as `sys::load`. A refused model gives a fixed text in `what`; the log has the text of ONNX Runtime (G-K10). A file that is there but cannot be opened gives `Unsupported` (G-L15). The outputs are found by name, in the order of `artifact.outputs`. Each model uses at most the core count minus 1 threads (G-L16). `report()` has the speed of the last good run that was not empty; only the call of ONNX Runtime is timed (G-L17) | A27, A28 |
 | `arguments` in `decode.rs` of the CPU adapter | `arguments(&StreamSource, &FrameSpec) -> Result<Vec<OsString>, AdapterError>`: the arguments of FFmpeg; it starts no program. An address that does not start with `rtsp://`, and the format `Device`, give `Unsupported`. The image is stretched to the size. No log shows the result | A33 |
@@ -332,11 +332,14 @@ The cases of the items of C29, A20 to A33, F01, F02, R03 and R22 to R31 are in "
 | `RegionInput` | `new(&Frame, region: Option<&NormBox>, input: ImageSize) -> Result<Self, HostError>`: `None` is the full frame. `tensor() -> &Tensor`, `scaling() -> Letterbox`, `to_frame(NormBox) -> Option<NormBox>`. Each pixel that the region touches belongs to it; the edges come from the `f32` value with no tolerance, so 0.1 of 640 pixels as a right edge gives one more pixel. `to_frame` takes a box in parts of the region as it was cut in whole pixels, which is the output of `scaling().to_image`; `None` when the box has no area in the frame after rounding to 6 decimals. A frame with the format `Device` or `Nv12` gives `unsupported_format`. A wrong number of bytes of the frame gives `invalid_pixels`, also when the region has all of its own (G-P6) | D19 |
 | `Host`, `Found` | `load(&Registry, &ModelArtifact) -> Result<Self, AdapterError>`: the first adapter for the family and `fp32`; it blocks. `model() -> ModelId`. `find(&mut self, &Frame) -> Result<Found, HostError>`: `full_frame` gives one run on the full frame, else one group with all regions; no region gives no run. `Found {detections: Vec<Detection>, removed: u32}`: in the order of the regions, then from the highest score. The first tensor of a run is used; with none the error is `unsupported_layout` (G-L13). No `Debug`. `load` looks for the adapter first: a family with no adapter gives `Unavailable`, a family with an adapter and no decoder `Unsupported`. A frame with no region gives an empty `Found`, also when its format is not `rgb24`. A box with no area in the full frame counts in `removed` (G-P6) | D16 |
 | `HostError` | `UnsupportedFormat`: `unsupported_format`. `Scaling(LetterboxError)`, `Adapter(AdapterError)`, `Decode(DecodeError)`: the code and the text of the inner error | D19, D16 |
-| Task of the detection service | Loads the model, connects to the frame bus, and publishes one `DetectionsMessage` for each frame with a result, also with no detection. One model runs at a time on the CPU adapter (G-L16). A model that does not load, and a thread of the model that stops, end the task with one `error` line. D17 connects one time and logs each frame with a fault. D20 connects again after 1, 2, 4, 8, then 10 s (G-L5), also after a lost connection, with the line "the frame bus is not there"; the wait is 1 s again after a connection that gave a frame. From D20 a frame with an error has no message and one log line for a row of the same code, and a row of frames with removed rows has one line; the state is for each camera, and a frame with no fault ends the row (G-L23, G-P4) | D17, D20 |
-| `live`, `tracks` of the engine | `live::start` keeps one `RuleEngine` for each camera, made at its first message with all zones. `tracks::publish(&Parts, CameraId, TracksMessage)` is `pub(crate)`. A late or bad message gives one `warn` line and no answer. E16 pushes the events into the `EventQueue` after the tracks message | E14, E16 |
-| `EventQueue` | `persist::start(&Arc<Parts>, &mut JoinSet<()>) -> EventQueue`. `Clone`, `Debug`. `push(&self, Event)` does not wait. One task takes the events in their order, tries each save again after 1, 2, 4, 8, then 10 s with no end, and then publishes its `EventMessage` (G-L7) | E15 |
-| `app.rs`, `openapi.rs` of the API | `router(&Arc<Parts>) -> axum::Router`. `ApiError(pub Problem)`: `IntoResponse`. An unknown address gives `not_found`, a wrong method `method_not_allowed`. `groups() -> Vec<(&'static str, utoipa::openapi::OpenApi)>`: one entry for each contract file. H56 adds `From<StoreError>`: 500 with the code of the error, and one `error` line "the store did not do a call" with `code` and `reason = ?error`. From H56 a 4xx answer other than 404 and 405 logs one `warn` line "a request was refused" with `code` and `status`, with no input; the code that makes a 5xx error logs it (G-L21, G-P3) | H50, H56 |
-| `EventList` | `{items: Vec<Event>}`: the 50 newest events. H55 adds `next_cursor: Option<String>`, `cursor` and `limit`. An empty parameter counts as absent, and only the printed form of a cursor is accepted (G-L20) | H53, H55 |
+| Task of the detection service | Loads the model, connects to the frame bus, and publishes one `DetectionsMessage` for each frame with a result, also with no detection. One model runs at a time on the CPU adapter (G-L16). A model that does not load, and a thread of the model that stops, end the task with one `error` line. D17 connects one time and logs each frame with a fault. D20 connects again after 1, 2, 4, 8, then 10 s (G-L5), also after a lost connection, with the line "the frame bus is not there"; the wait is 1 s again after a connection that gave a frame. From D20 a frame with an error has no message and one log line for a row of the same code, and a row of frames with removed rows has one line; the state is for each camera, and a frame with no fault ends the row (G-L23, G-P4). The states live as long as the task: a lost connection does not end a row (G-Q1) | D17, D20 |
+| `live`, `tracks` of the engine | `live::start` keeps one `RuleEngine` for each camera, made at its first message with all zones. `tracks::publish(&Parts, CameraId, TracksMessage)` is `pub(crate)`. A late or bad message gives one `warn` line with `topic` and `code`, and no answer. E16 pushes the events into the `EventQueue` after the tracks message. From E05 a row of such messages of one topic with the same code gives one line, and a row of 2 or more gives the line "messages were ignored" with `count` at its end (G-Q3). From E19 `live::start` gives the `EventQueue` | E14, E16, E05, E19 |
+| `EventQueue` | `persist::start(&Arc<Parts>, &mut JoinSet<()>) -> EventQueue`. `Clone`, `Debug`. `push(&self, Event)` does not wait. One task takes the events in their order, tries each save again after 1, 2, 4, 8, then 10 s with no end, and then publishes its `EventMessage` (G-L7). No event is put aside. E18: the queue has at most `QUEUE_LIMIT` = 1,000 events (start value); a push to a full queue is refused with an `error` line; `waiting() -> usize`; the line of a failed save has `waiting`. E19: `close().await -> usize` refuses new events, gives the task `STOP_LIMIT` = 5 s (start value) for the waiting events, logs each lost event and gives their number; `run::start_with_queue(parts) -> (JoinSet<()>, EventQueue)` is for a program, and `run::start` keeps its form. E20: before the first event the task sends the message of each open event of the store again, the oldest start first, and logs "the open events were sent again" with `count` (G-Q4) | E15, E18, E19, E20 |
+| `app.rs`, `openapi.rs` of the API | `router(&Arc<Parts>) -> axum::Router`. `ApiError(pub Problem)`: `IntoResponse`. An unknown address gives `not_found`, a wrong method `method_not_allowed`. `groups() -> Vec<(&'static str, utoipa::openapi::OpenApi)>`: one entry for each contract file. H56 adds `From<StoreError>`: 500 with the code of the error, and one `error` line "the store did not do a call" with `code` and `reason = ?error`. From H56 a 4xx answer other than 404 and 405 logs one `warn` line "a request was refused" with `code` and `status`, with no input; the code that makes a 5xx error logs it (G-L21, G-P3). The `detail` texts are in the file that finds the fault (ST-55, G-Q5). A number that `StatusCode::from_u16` refuses gives the status 500 with the body as made and no line; from H03 each number that is not from 400 to 599 gives 500 and one `error` line "a problem has no error status" with `code` and `status`. From H57 each route file has its `<Group>Api`, and `groups()` has one name for each contract file; `workers.rs` is in the name `jobs` (G-Q6) | H50, H56, H03, H57, H58 |
+| `EventList` | `{items: Vec<Event>}`: the 50 newest events. H55 adds `next_cursor: Option<String>`, `cursor` and `limit`. An empty parameter counts as absent, and only the printed form of a cursor is accepted (G-L20). A parameter that the route does not know is ignored. An answer has one `Problem`, in the order: a known parameter two times, `limit`, `cursor`. `limit=%2B5` and `limit=005` are 5; `limit=-0` is `out_of_range` (G-Q8) | H53, H55 |
+| API client of the pages | `web/src/api/client.ts`: `EventList` and `Event` from the generated types; `ApiError` with `name`, `message` = the code, and `code`, and no other part of a `Problem`; `listEvents(cursor?)`. `no_connection` is also the code of a body that stops after the headers. No call takes an `AbortSignal`: a page that has ended ignores the answer (G-L22, G-Q9). W35: a 2xx answer with no list `items` gives `unknown_answer`. W34: `getSettings()`, and `instantText(micros, timeZone)` in `web/src/logic/time.ts` (G-Q10) | W32, W35, W34 |
+| Event list page | `web/src/pages/Events.tsx`: for each event an `h2` with the time, one `p` for each trigger in the order of `triggers[]`, and one `p` "Zones: " with the zone names in that order, each one time, with ", " between them. An open event has the same entry. The time is `Intl.DateTimeFormat("en", {dateStyle: "medium", timeStyle: "full"})`, in the time zone of the browser until W34, then in the hub time zone (G-Q10) | W33, W34 |
+| `Pipeline` of `yw-pipeline` | `START`, `CAMERA`; `Pipeline::start(clip, zones) -> Result<Pipeline, PipelineError>` with the public fields `router` and `bus`; `next_tracks() -> Result<Message<TracksMessage>, PipelineError>`, which moves the clock by 100 ms after each message of the clip. `start` sends detections of a probe camera until the engine answers, and then starts motion and detection. FFmpeg comes from `YW_TOOLS`, ONNX Runtime from `ORT_DYLIB_PATH`; an absent one gives `NoTool` (ST-59). From X16 a clip that gives no frame gives `Clip` with the name of its file (G-Q11, G-Q12) | X15, X16 |
 
 ### HTTP API
 
@@ -366,8 +369,49 @@ Base `/api/v1`. JSON. Session cookie `yw_session` or `Authorization: Bearer`. Li
 | `/cluster`, `/cluster/{switch,test-switch}`, `/health` | GET, PUT, POST | owner; `/health` read: viewer |
 | `/devices`, `/devices/codes` | GET, POST, DELETE | owner |
 | `/users`, `/guests`, `/activity`, `/backup`, `/evidence` | GET, POST, DELETE | owner |
+| `/settings` | GET, PUT | read: viewer, guest; write: owner |
 | `/evidence/key` | GET | public |
 | `/internal/v1/{segments,motion-levels,settings,devices,saves,people,vectors}` | GET, POST | device token |
+
+Files of the route groups (G-Q6). The base of a group is `/api/v1`, if the table gives no other one. The contract file is `docs/api/<name>.json`, and `groups()` has the same names.
+
+| File of `routes/` | Addresses | Contract | Steps |
+| --- | --- | --- | --- |
+| `alerts.rs` | `/alerts`, `/alerts/{paths,subscriptions,test}` | `alerts` | H21 |
+| `audit.rs` | `/activity` | `audit` | H06 |
+| `backup.rs` | `/backup` | `backup` | H25, H26, H42 |
+| `cameras.rs` | `/cameras`, `/cameras/{id}`, `/cameras/{id}/{rate,load,reference}` | `cameras` | H08, H10, H11 |
+| `cluster.rs` | `/cluster`, `/cluster/{switch,test-switch}` | `cluster` | H33 |
+| `community.rs` | `/community` | `community` | H41 |
+| `devices.rs` | `/devices`, `/devices/codes`; `POST /join/v1/device` with no base, on the join listener | `devices` | H45, H49 |
+| `enrich.rs` | `/people`, `/vectors` with the base `/internal/v1` | `enrich` | H44 |
+| `events.rs` | `/events`, `/events/{id}`, `/events/{id}/{save,mark,images}` | `events` | H53, H55, H14, H15 |
+| `evidence.rs` | `/evidence`, `/evidence/key` | `evidence` | H38 |
+| `guests.rs` | `/guests` | `guests` | H36, H37 |
+| `health.rs` | `/health` | `health` | H28 |
+| `internal.rs` | `/segments`, `/motion-levels`, `/settings`, `/devices`, `/saves` with the base `/internal/v1` | `internal` | H18, H19, H43 |
+| `jobs.rs` | `/jobs` | `jobs` | H31 |
+| `labels.rs` | `/labels` | `labels` | H30 |
+| `models.rs` | `/models`, `/models/{id}/{select,compare,approve,rollback}` | `models` | H29 |
+| `modes.rs` | `/modes`, `/modes/schedule` | `modes` | H20 |
+| `people.rs` | `/people` | `people` | H32 |
+| `playback.rs` | `/playback/{timeline,video,preview,clip}` | `playback` | H22 |
+| `recording.rs` | `/recording/{settings,estimate,days}` | `recording` | H12 |
+| `routines.rs` | `/routines` | `routines` | H40 |
+| `ruletest.rs` | `/rule-tests` | `ruletest` | H27 |
+| `search.rs` | `/search` | `search` | H34 |
+| `session.rs` | `/session` | `session` | H02 |
+| `settings.rs` | `/settings` | `settings` | H13 |
+| `setup.rs` | `/setup/{discover,test-camera,suggest-zones,finish}` | `setup` | H23, H24 |
+| `talk.rs` | `/cameras/{id}/talk`, `/cameras/{id}/move` | `talk` | H35 |
+| `users.rs` | `/users` | `users` | H07 |
+| `video.rs` | `/cameras/{id}/live`; `/live`, with its handler in `src/live.rs` | `video` | H16, H17 |
+| `workers.rs` | `/workers`; `/worker/{pair,next,data,progress,result}`, on the worker listener only; `GET /worker/v1/ca` with no base, on the worker listener | `jobs` | H31, H48 |
+| `zones.rs` | `/cameras/{id}/zones` | `zones` | H09 |
+
+- `routes::router()` of H52 merges all 31 files below `/api/v1`. H18 takes `internal.rs` and `enrich.rs` out and nests them at `/internal/v1` for the internal and the device listener. The routers of the join listener and of the worker listener are decided before `api-devices` and `api-models` start.
+- H57 and H58 give each file its description and each name its contract file. After them, a step of a group changes its route file and its contract file only (D-41).
+- A field of an answer that is `null` when it is not set is always in the answer and in `required` of its schema. No description has a Rust link (G-Q7).
 
 `/events`, `/events/{id}` (G-H15): an answer has the fields of `Event` and also `saved_at`, `mark` and `images_deleted_at`, each `null` when not set. The two times are `Instant`. `mark` is `correct` or `false_alert`; the last mark wins. A second save or a second delete does not change its time.
 
