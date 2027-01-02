@@ -363,7 +363,7 @@ The architect made these choices. D13 to D16 are the decisions of the user for t
 
 **G-B17. Log marker test of each service** (closes Z14, ST-30)
 - Each of the eleven services and the device agent gets `tests/log_marker.rs`. The test starts the service with the marker `yw-canary-7f3a` as each password and token that the service uses, and causes one refused connection. The marker must not be in the log text, and the log text must not be empty.
-- The function `log::capture` of the service kit gives the log text. K05 writes it.
+- The function `log::capture` of the service kit gives the log text. K05 writes it. Changed by G-P2: K34 writes it.
 - No new steps. The test goes into a step that already works with a password or a token:
 
 | Service | Step | Service | Step |
@@ -2010,7 +2010,7 @@ The architect made the choices G-L1 to G-L24. D0 to D18, A1 to A46 and the forms
 | G-L5 | D15 `Parts` | The detection service gets the path of the socket, not a `FrameReader`. It connects again after 1, 2, 4, 8, then 10 s. | After an error a reader must be made again (G-J9). | Fields of `Parts`; D15, D17 |
 | G-L6 | H50 start | `start(&Arc<Parts>)` and `router(&Arc<Parts>)`. This differs from `start(parts: Parts)` of the other services. | The tasks and the routes use the same parts. | `start` of a service; H50 |
 | G-L7 | E15 order of save and message | One task takes the events from an unbounded queue, saves each until the store has it, then sends its message. | The rules must not wait for the store, and the order stays. Tested. | E15, E16 |
-| G-L8 | V12 addresses | Only `rtsp://`, `rtsps://` and `onvif://` are accepted. `${` in an address becomes `%24{`. All listeners are on 127.0.0.1. | go2rtc also reads addresses that start a program, and puts variables of the system in place of `${NAME}`. The second was seen with go2rtc 1.11.0. | R-180; V12 |
+| G-L8 | V12 addresses | Only `rtsp://`, `rtsps://` and `onvif://` are accepted. `${` in an address becomes `%24{`. All listeners are on 127.0.0.1. Changed by G-P11: `srtp` has an empty `listen`. | go2rtc also reads addresses that start a program, and puts variables of the system in place of `${NAME}`. The second was seen with go2rtc 1.11.0. | R-180; V12 |
 | G-L9 | A33 password | FFmpeg gets only the address of go2rtc, `rtsp://<go2rtc host>:8554/{camera}_low`, which has no password. The camera address goes only into the go2rtc settings. | An argument is visible in the process list. | R-104; M12, V02, X06 |
 | G-L10 | G-K13 connect time | M11 logs the delay of the first frame. X06 decides by a rule: at most 1.0 s passes; more fails the test, and a replan adds a step. The limit is a start value. | X06 is the only step of its chain, so the rule must exist before it. | R-621; M11, X06 |
 | G-L11 | A31 jump of the stream time | The motion service opens a camera again when the delay of a frame differs by more than 5 s (start value) from the delay of the first frame. That frame is not sent. | This ends the row of 1-microsecond steps, and also corrects a camera clock that drifts. Tested with a jump. | R-240; M11 |
@@ -2111,7 +2111,7 @@ pub struct EventPlace { pub start: Instant, pub id: EventId }
 | --- | --- | --- |
 | S24 | One transaction. `INSERT INTO events ... ON CONFLICT (id) DO NOTHING`. Triggers only when a row was added, `ON CONFLICT (event_id, kind) DO NOTHING`. `zone` and `path` are JSON text, `kind` is its JSON name, `score` is `f64::from(Score)` | The rows are read with SQL on a new connection; the same save two times gives one event; with `event_triggers` renamed, the save gives `database_error` and `events` has no row. No assertion about a higher revision |
 | S27 | One `SELECT` constant with a join of the triggers, ordered by start (newest first), ID, trigger time, kind. A row becomes JSON and is read with `read_json::<Event>`. `open_events` gives the events of all cameras with `end_us` null | The event is equal to the saved one; an unknown ID gives `None`; two triggers stay in time order; an event with an end is not open; `path` set to `7` gives `invalid_row`. Test values have at most 6 decimals |
-| S25 | `ON CONFLICT (id) DO UPDATE SET revision, end_us, path ... WHERE events.revision < excluded.revision` | Revision 2 with an end and a second trigger replaces revision 1; revision 1 again changes nothing; `saved_us` and `mark` stay |
+| S25 | `ON CONFLICT (id) DO UPDATE SET revision, end_us, path ... WHERE events.revision < excluded.revision`. Changed by G-P8: S30 | Revision 2 with an end and a second trigger replaces revision 1; revision 1 again changes nothing; `saved_us` and `mark` stay |
 | S26 | Filters in the subquery: `CAST($n AS TEXT) IS NULL OR camera_id = $n`, the same with `BIGINT` for times. `from` is included, `to` is not. `after`: `start_us < $5 OR (start_us = $5 AND id > $6)`. `ORDER BY start_us DESC, id LIMIT $8` in the subquery | Newest first; equal starts by rising ID; pages of 2 with `after` have no gap and no repeat; `from` and `to`; another camera gives an empty list; `limit` 0 gives an empty list; an event with two triggers counts as one |
 
 ### Forms: stream service
@@ -2694,3 +2694,346 @@ S27 grows by about 30 lines (estimate).
 | `architecture.md` | Row `StoreError`: the held write lock. Row "`events.rs` of `yw-store`": the order of triggers |
 | `requirements.md` | The rows of "New and changed requirements" |
 | `plan.md` | The changed rows, and the notes of S27, R08, R09, R11, R12 and M03 |
+
+## Revision 15: a divided detection step, one log capture for tests, and faults of finished steps (2027-01-02)
+
+The architect made the choices G-P1 to G-P14. D0 to D18, A1 to A46 and the forms of Revisions 12 to 14 do not change, except where "Forms" below says so. Five steps are new in `skeleton` (K34, D20, S30, V14, H56) and one in `motion-level` (M13). No row of a committed step changes. "Read" means the committed code of 0cc64f6 (`skeleton` at step D16). "Tested" means one of two trials on a Mac: a crate in a scratch folder with the lint tables and `clippy.toml` of the workspace, tokio 1.55.1 and tracing 0.1.45 (Clippy with `-D warnings`, three tests, five runs of `cargo test`); or the program go2rtc 1.11.0 of `ci/tools.lock`. In this revision "step D17" is the plan step; D17 alone is the user decision about sizes.
+
+### Decisions
+
+| ID | Closes | Decision | Reason | Documents and steps |
+| --- | --- | --- | --- | --- |
+| G-P1 | Step D17 too big | Step D17 is divided. D17 loads the model, connects one time, runs each frame and sends the message. The new step D20 connects again and logs a row of faults one time. "Tests of D17 and D20" gives each saved test its step. | The saved tests have 508 lines and the code about 120, above the limit of 600. After the division the estimates are 405 and 210. | Task of the detection service; D17, D20 |
+| G-P2 | Log capture written by hand; manifests of D17, E14, E15, H50 | The new step K34 writes `log::capture` of `yw-kit`, before step D17. D17, D20, E14, E15 and H56 use it. No `Cargo.toml` and no lock file changes. K05 keeps it; this replaces "K05 writes it" in G-B17. The test of M11 keeps its own capture. | Each service has `yw-kit`, and `yw-kit` has `tracing` and tokio. The helper has five users (ST-26). `required-tests.toml` accepts code in `log.rs` with a test in `crates/kit/tests/log.rs`. Tested. | Kit functions; K34, K05 |
+| G-P3 | Sizes of E13 to X16 | "Sizes" has the new estimates. H50 is divided: the new step H56 has `From<StoreError>` and the log lines of G-L21. The line of a refused request is "a request was refused". No other step is divided. | Only H50 has a high value above 600. The prototype of Revision 12 had no line for a refused request, and the tests of log lines grew most (M11, step D17). | `app.rs` of the API; H50, H56 |
+| G-P4 | G-L23 in the detection service | The fault state is for each camera. A frame with removed rows ends a row of frames with no result, and the reverse. `removed` in the line is the number of the first frame of the row. A lost connection gives the line "the frame bus is not there". The wait starts at 1 s again after a connection that gave a frame. | One camera with bad frames must not give a line for each frame while another camera is good. The saved tests agree with each of these rules. | Task of the detection service; D20 |
+| G-P5 | Lines that the local bus cannot cause | "a message was not sent" (D17, E14, E15) and "the engine gets no detections" (E14) stay in the code and have no test in `skeleton`. | `publish` and `subscribe` of the local bus give no error for these messages. | D17, E14, E15; note of `kit-bus` |
+| G-P6 | D19, D16 text | The text of D19 and D16 below. | The code is the rule. Read. | `RegionInput`, `Host` rows |
+| G-P7 | S27: row with no trigger; who logs `InvalidRow` | An `events` row with no trigger row is not an event: no read function gives it, and no line reports it. One row that cannot be read makes the call fail with `invalid_row`. The caller logs the error with `reason = ?error`, which has the `Problem`: H56 for each route, E15 for a save, E03 for `open_events`. | `save_event` writes an event and its triggers in one transaction, so such a row comes only from outside the program. `StoreError` has no source for `InvalidRow`, and its `Debug` text has the `Problem`. Read. | R-152; `StoreError` row; H56, E15, E03 |
+| G-P8 | S25: higher revision with an earlier first trigger or a changed trigger | The new step S30 makes a higher revision replace `start_us` and all trigger rows. R12 gets no limit. | With the committed code such a revision gives rows that each read refuses with `invalid_row`, and `list_events` then fails for all events. The store must not depend on a rule of the engine. | R-153; `events.rs` row; S30 |
+| G-P9 | S26 Refs | The row of S26 stays, because the step is committed. H53 and H55 get `docs/reference/digest/cards/intrusion-rules.md`, which has S1-R268. | Refs serve the tester and the implementer of a step. | H53, H55 |
+| G-P10 | V12 text | A scheme that is not in lower case gives `unsupported_address`. An empty address also gives `unsupported_address`; `missing_field` comes from the check of the camera input in the API. | The code is the rule. Read. The text of the error names the three schemes in lower case. | R-180 |
+| G-P11 | V12: other ports of go2rtc | The new step V14 adds `"srtp": {"listen": ""}` to the settings. | go2rtc 1.11.0 opens UDP port 8443 on all addresses by default (ST-50). With the new settings it has only the four sockets of "Form: V14". Tested. | R-180; `settings` row; V14 |
+| G-P12 | M11 text | The text of M11 below. The reason of "frames were dropped" stays. | The code is the rule. Read. The ring refuses a frame only when the reader holds all three slots of the camera, so the reader is slow in both cases. | Camera task of the motion service |
+| G-P13 | M11: old decoder with no more frames | No step. The time limit of A33 ends it: FFmpeg gets `-timeout 5000000` for an address, so it stops after 5 s with no data, and `next_frame` then ends the thread. The motion service does not stop a decoder itself. | `next_frame` blocks, and the trait has no stop. The limit is in the committed arguments. Read. | Camera task of the motion service |
+| G-P14 | M11: frames that are not sent have no count; the shift line has no `sent` | The new step M13 in `motion-level` adds `unsent` to the three lines of a stream that ends, and `sent` and `unsent` to the shift line. | ST-37, and the edge case "damaged frame dropped and counted" of R-240. No event is lost, so the step is not in `skeleton`. | R-240; M13 |
+
+### Form: K34 (log lines of a test)
+
+`crates/kit/src/log.rs`:
+
+```rust
+pub async fn capture() -> Capture;
+#[derive(Debug)]
+pub struct Capture { /* private */ }
+impl Capture {
+    pub fn lines(&self, message: &str) -> Vec<Line>; // the lines with this text, the oldest first
+    pub fn all(&self) -> Vec<Line>;                  // all lines, the oldest first
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Line { pub level: tracing::Level, pub fields: BTreeMap<String, String> }
+```
+
+- The first call makes the subscriber of the process with `tracing::subscriber::set_global_default`, in a `std::sync::Once`. The subscriber is a private type with `impl tracing::Subscriber`. `tracing-subscriber` is not used.
+- The lines are in a private `static` with a `std::sync::Mutex`. A poisoned lock is used as it is (`PoisonError::into_inner`).
+- One `Capture` lives at a time in a process. `capture` awaits a private `static` `tokio::sync::Mutex<()>` (`const_new`), keeps its guard in the `Capture`, and then removes all lines. Under `cargo test` the tests of one file that use it run one after the other. Under nextest each test has its own process.
+- A `Capture` has the lines of all threads, also of `spawn_blocking`.
+- `fields` has each field as text. The text of the line has the name `message`.
+- If the process has another global subscriber already, `capture` logs one `warn` line "the process has another log subscriber", and the `Capture` has no line.
+
+The subscriber:
+
+```rust
+impl Visit for Fields {
+    fn record_str(&mut self, field: &Field, value: &str) {
+        self.0.insert(field.name().to_owned(), value.to_owned());
+    }
+    fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
+        self.0.insert(field.name().to_owned(), format!("{value:?}"));
+    }
+}
+impl tracing::Subscriber for Keeper {
+    fn enabled(&self, _: &Metadata<'_>) -> bool { true }
+    fn new_span(&self, _: &Attributes<'_>) -> Id { Id::from_u64(1) }
+    fn record(&self, _: &Id, _: &Record<'_>) {}
+    fn record_follows_from(&self, _: &Id, _: &Id) {}
+    fn event(&self, event: &Event<'_>) { /* a `Fields` visitor, then one `Line` */ }
+    fn enter(&self, _: &Id) {}
+    fn exit(&self, _: &Id) {}
+}
+```
+
+| Field in the code | Text in `fields` |
+| --- | --- |
+| `code = "io_error"` | `io_error`, with no quotes |
+| `%camera` | The `Display` text |
+| `?error` | The `Debug` text |
+| `sent = 3_u64`, `shift_s = -6.5`, `open = true` | `3`, `-6.5`, `true` |
+
+Tests of K34 in `crates/kit/tests/log.rs`, each with `#[tokio::test]`:
+
+| Test | Assertion |
+| --- | --- |
+| A line has its level and its fields as text | One `warn!` with the five kinds of field above: `lines` gives one line with the level `WARN` and exactly these names and texts, `message` included |
+| Lines of other threads are kept | One line each from `spawn_blocking`, from `std::thread::spawn` and from `tokio::spawn`: each is there, and `all` has three lines |
+| A new capture starts with no line | One line, drop the `Capture`, `capture` again: `all` is empty. Then 50 lines with `yield_now()` between them: `lines` has 50 |
+
+Rules for a test file that uses `capture`:
+
+- Each test that starts a service calls `capture` before the start and keeps the `Capture` to its end, also when it reads no line. If not, its lines go into the capture of another test.
+- A line of a `spawn_blocking` thread can come after the message of the same frame. A test waits for a line with `yield_now()` and `std::thread::yield_now()` before it counts the lines.
+- A test asserts the names of all fields of a line. `reason` is a free text: a test asserts a part of it, or only that it is there.
+
+K05 keeps `capture`, `Capture` and `Line`, and adds its tests to `crates/kit/tests/log.rs`. The log marker tests use `all`.
+
+### Forms: detection service
+
+**D19, `host.rs`, as coded**
+
+- `to_frame` takes a box in parts of the region as it was cut in whole pixels. This is the output of `scaling().to_image`, not a box in tensor pixels.
+- `to_frame` gives `None` when the box has no area in the frame after rounding to 6 decimals.
+- A frame with the format `Device` or `Nv12` gives `unsupported_format`.
+- A frame whose number of bytes does not agree with its size gives `invalid_pixels`, also when the region has all of its own bytes.
+- The edges are computed from the `f32` value with no tolerance. 0.1 of 640 pixels is slightly above pixel 64 as `f32`, so a right or bottom edge there gives one more pixel.
+
+**D16, `host.rs`, as coded**
+
+- `load` looks for the adapter first, then checks the family. A family with no adapter gives `Unavailable`. A family with an adapter and no decoder gives `Unsupported`.
+- A frame with no region and `full_frame` false gives an empty `Found` and no run, also when its format is not `rgb24`. Step D17 then sends a message with no detection.
+- A box that has no area after the change to the full frame counts in `removed`.
+
+**D17, `run.rs`**: the form of Revision 12, with these limits until D20:
+
+- The task connects one time. When `FrameReader::connect` or `next()` gives an error, it logs "the frame bus is not there" and ends.
+- Each frame with no result logs "a frame has no result". Each frame with removed rows logs "rows of the model were removed". The tests of D17 must not assert the number of these lines, because D20 changes it.
+- The message has `at` = `clock.now()` and the device of `Parts`.
+- The test keeps a `Capture` of K34 in its rig in place of `Capture`, `LOG` and `ONE` of the saved file.
+
+**D20, `run.rs`**
+
+- Connection: after an error of `connect` or of `next()`, the task logs "the frame bus is not there" with `code` and `reason`, waits, and connects again. The waits are 1, 2, 4, 8, then 10 s (G-L5). After a connection that gave one frame or more, the wait is 1 s again.
+- Fault state, one for each camera: no fault, no result with a code, or removed rows.
+
+| Frame | Line | New state |
+| --- | --- | --- |
+| `find` gives an error, and the state is not "no result" with this code | "a frame has no result" with `camera`, `code`, `reason` | No result with this code |
+| `find` gives an error, and the state has this code | None | The same |
+| `removed` above 0, and the state is not "removed rows" | "rows of the model were removed" with `camera`, `removed`, `code` = `invalid_row` | Removed rows |
+| `removed` above 0, and the state is "removed rows" | None | The same |
+| A result with `removed` 0 | None | No fault |
+
+- A frame with removed rows has a result, so its message is sent.
+- A shutdown ends the task and drops the registry and the loaded model.
+
+**Tests of D17 and D20**: the functions of the saved file `detect.rs`. Both steps have `services/detection/tests/detect.rs`.
+
+| Test | Step | Adapter |
+| --- | --- | --- |
+| `each_frame_gives_a_message_with_its_time_and_boxes` | D17 | CPU |
+| `a_model_that_does_not_load_ends_the_task` | D17 | Fake |
+| `a_row_of_nv12_frames_gives_no_message_and_one_line` | D20 | CPU |
+| `each_kind_of_fault_has_its_line_and_a_lost_thread_ends_the_task` | D20 | Fake |
+| `the_service_connects_again_after_the_waits_until_a_shutdown` | D20 | Fake |
+
+- D17 takes the helpers that its two tests use: the rig, `message`, `no_message`, `ended`, `until`, `settle`, `frame`, `logged`, and the fake adapter with its `load` field. D20 adds `Act`, the list of acts and the count of runs to the fake adapter.
+- In step D17 the run of the fake model gives no row.
+
+### Forms: store
+
+**S27, as coded**
+
+- The `SELECT` joins the triggers. An `events` row with no row in `event_triggers` is left out: `find_event` gives `None`, and `open_events` and `list_events` do not have it. No line reports it.
+- One row that cannot be read as an `Event` makes the full call fail with `invalid_row`. No read function leaves a bad event out.
+
+**S30, `src/events.rs`**: `save_event` of a higher revision.
+
+- The statement of S25 also sets `start_us = excluded.start_us`.
+- When the statement added or changed the row, `DELETE FROM event_triggers WHERE event_id = $1` runs before the triggers are written. The write of a trigger keeps `ON CONFLICT (event_id, kind) DO NOTHING` (ST-36). All is in the transaction of S24.
+- `camera_id` and `track` stay: the ID of an event comes from them.
+- `saved_us`, `mark` and `images_deleted_us` stay, as in S25.
+- The doc comment of `save_event` says "and it replaces the start and all triggers" in place of "and it adds only the triggers of new kinds".
+
+Tests of S30 in `crates/store/tests/event_revisions.rs`. The two committed tests do not change.
+
+| Case | Result of `find_event` |
+| --- | --- |
+| Revision 2 has a trigger of a new kind that is earlier than the saved start | Revision 2, with the new start. `list_events` with `from` at the new start has it |
+| Revision 2 has another time for the saved kind | Revision 2 |
+| Revision 2 does not have a kind of revision 1 | Revision 2; the kind is gone |
+| After revision 2, revision 1 with other triggers | Revision 2 |
+
+### Forms: stream service
+
+**V12, as coded**
+
+- `settings` compares the start of an address as it is. `RTSP://`, `Rtsp://`, `RTSPS://` and `ONVIF://` give `unsupported_address`.
+- An empty address gives `unsupported_address`.
+
+### Form: V14
+
+```json
+{"api":{"listen":"127.0.0.1:1984"},"rtsp":{"listen":"127.0.0.1:8554"},"srtp":{"listen":""},"webrtc":{"listen":"127.0.0.1:8555"},"streams":{"<camera>_high":["<address>"],"<camera>_low":["<address>"]}}
+```
+
+| Part of go2rtc 1.11.0 | Default | With these settings |
+| --- | --- | --- |
+| `api`, `listen` | `:1984`, TCP | 127.0.0.1, TCP |
+| `api`, `tls_listen` and `unix_listen` | None | None |
+| `rtsp`, `listen` | Set by the settings | 127.0.0.1, TCP |
+| `webrtc`, `listen` | `:8555`, TCP and UDP | 127.0.0.1, TCP and UDP |
+| `srtp`, `listen` | `:8443`, UDP, all addresses; it receives video from HomeKit cameras | None |
+| `rtmp`, `listen` | None | None |
+| `homekit`, `wyoming` | No listener without their own section | None |
+
+- The defaults come from the source of go2rtc 1.11.0 (`internal/api`, `internal/webrtc`, `internal/srtp`, `internal/rtmp`, `internal/homekit`, `internal/wyoming`). An empty `listen` of `srtp` makes its start function return.
+- Tested: go2rtc 1.11.0 with these settings and other port numbers has four sockets, all on 127.0.0.1: TCP for `api`, `rtsp` and `webrtc`, and UDP for `webrtc`.
+- V14 changes the helper `with_streams` of `services/stream/tests/go2rtc.rs`, and adds the four addresses of "V12, as coded" to the list of refused addresses. The second part passes before the code; the tester gives this as the reason.
+- A new version of go2rtc in `ci/tools.lock` needs this check again.
+
+### Forms: motion service
+
+**M11, `run.rs`, as coded**
+
+| Item | Behaviour |
+| --- | --- |
+| `shift_s` | The delay of the frame minus the delay of the first frame. Above 0: the frame time fell behind the clock. Below 0: the frame time went ahead |
+| `sent` | Only the frames that `FrameWriter::send` accepted |
+| A frame that `send` refuses | One line "a frame was not sent" for a row of one code. A new code gives a new line, also after the stream is opened again. Not counted until M13 |
+| "no adapter decodes video" | One time for each camera. Its task ends, and the camera gets no frame until the service starts again |
+| A file that fails | Not tried again. The task ends with "the stream stopped" |
+| After a shift | The task leaves the old decoder and opens the stream again after the wait. The old decoder ends at its next frame, or when FFmpeg stops (G-P13) |
+| "frames were dropped" | `count` is the rise of `FrameWriter::dropped()`: frames that a newer frame replaced, and frames that the ring refused because the reader held all three slots of the camera |
+
+**M13, `run.rs`** (chain `motion-level`)
+
+| Line | Fields after M13 |
+| --- | --- |
+| "the stream ended" | `camera`, `sent`, `unsent` |
+| "the stream stopped" | `camera`, `sent`, `unsent`, `code`, `reason` |
+| "the decode thread stopped" | `camera`, `sent`, `unsent`, `reason` |
+| "the stream time left the clock" | `camera`, `sent`, `unsent`, `shift_s` |
+
+- `unsent` is the number of frames of this stream that `FrameWriter::send` refused. The frame that shows a shift is in neither number.
+- Tests in `services/motion/tests/decode.rs`: a fake adapter gives two good frames, one frame with a wrong number of bytes, and the end: the line "the stream ended" has `sent` 2 and `unsent` 1. The test of the shift also asserts `sent` and `unsent` of its line.
+
+### Forms: API service
+
+**H50**: the form of Revision 12 without `From<StoreError>` and without the log lines. `ApiError(pub Problem)` has `Clone`, `Debug` and `IntoResponse`. Its tests: `/nothing` and `/api/v1/nothing` give 404 with a `Problem` and the content type `application/problem+json`; an `ApiError` with the status 422 gives that status and its `Problem` as the body; the service starts and stops. The status 405 has its test in H53, which is the first step with a route.
+
+**H56, `app.rs`**
+
+| Case | Line | Level, fields |
+| --- | --- | --- |
+| `ApiError::from(StoreError)` | "the store did not do a call" | error: `code` = the code of the error, `reason` = `?error` |
+| An `ApiError` with a status from 400 to 499, other than 404 and 405, becomes an answer | "a request was refused" | warn: `code`, `status` |
+| Status 404 or 405 | None | - |
+| Status 500 or more | None from the answer. The code that makes the error logs it | - |
+
+- `From<StoreError>` gives the status 500, the code of the error and the `detail` "The database did not do the call."
+- For `InvalidRow` the `reason` has the `Problem` of the row (G-P7).
+- No line has a part of the request.
+- Tests in `services/api/tests/api_errors.rs`: `StoreError::InvalidRow(Problem::new("invalid_event", 422, ...))` gives 500 `invalid_row` and one `error` line whose `reason` has `invalid_event`; a `database_error` from `Db::open` of an absent folder gives 500 `database_error` and one line; a `Problem` with 422 gives one `warn` line with `code` and `status` = `422`; 404 and 405 give no line.
+
+### Sizes
+
+Lines that `step.sh` counts: code and tests, not lock files, `docs/api/*.json` and binary fixtures.
+
+- Code: the prototype of Revision 12, plus the parts that it does not have.
+- Tests: 150 lines of helpers for a test that starts a service, 30 for each case, 20 for each log line. For D17 and D20: the saved file.
+- High value: the sum times 1.25.
+- For D16, M11, D19 and the undivided step D17 this method gives 440, 660, 410 and 600 lines. They have 404, 560, 364 and about 630.
+
+| Step | Code | Tests | Sum | High value | Revision 12 |
+| --- | --- | --- | --- | --- | --- |
+| K34 | 100 | 60 | 160 | 200 | - |
+| D17 | 100 | 305 | 405 | 450 | 220 |
+| D20 | 45 | 165 | 210 | 265 | - |
+| S30 | 15 | 130 | 145 | 180 | - |
+| V14 | 5 | 25 | 30 | 40 | - |
+| E13 | 75 | 55 | 130 | 165 | 100 |
+| E14 | 85 | 370 | 455 | 570 | 150 |
+| E15 | 90 | 310 | 400 | 500 | 160 |
+| E16 | 25 | 260 | 285 | 355 | 90 |
+| H50 | 185 | 180 | 365 | 455 | 220 |
+| H56 | 40 | 220 | 260 | 325 | - |
+| H51 | 212 | 45 | 257 | 320 | 200 |
+| H52 | 198 | 20 | 218 | 275 | 200 |
+| H53 | 100 | 330 | 430 | 540 | 480, with `events.json` |
+| H55 | 90 | 345 | 435 | 545 | 230 |
+| W31 | 214 | 0 | 214 | 214 | 214 |
+| W32 | 60 | 190 | 250 | 310 | 100 |
+| W33 | 95 | 230 | 325 | 405 | 160 |
+| X15 | 160 | 180 | 340 | 425 | 210 |
+| X16 | 15 | 100 | 115 | 145 | 60 |
+| M13 | 15 | 60 | 75 | 95 | - |
+
+- Without the division, H50 has a sum of 585 and a high value of 730.
+- A step is divided when its high value is above 600. E14 has the largest value, 570.
+- The manifests of `yw-detection`, `yw-engine`, `yw-api` and `yw-pipeline` have each crate that the forms need. Read.
+
+### New and changed requirements
+
+No row is new.
+
+| Row | Change |
+| --- | --- |
+| R-152 | Source: add G-P7. Check: add "an `events` row with no trigger row is not read" |
+| R-153 | Source: add G-P8. Check: add "a higher revision replaces the start and all triggers, also when its first trigger is earlier, when a trigger of a saved kind has changed, and when a kind is gone" |
+| R-180 | Source: add G-P10, G-P11. Check: add "a scheme that is not in lower case, and an empty address, give `unsupported_address`; the settings have `srtp` with an empty `listen`" |
+| R-240 | Source: add G-P14. Check: add "the line of a stream that ends, and the shift line, have the numbers of sent and of refused frames" |
+| Edge cases, "R-152, R-153", column Inv | "`events` row with no trigger row: not read" in place of "D" |
+| Edge cases, "R-180, R-187", column Inv | Add "in the go2rtc settings, another scheme, a scheme not in lower case or an empty address: `unsupported_address`" |
+
+### Plan rows
+
+"Add" keeps the present list. The new rows of `skeleton` come after D16, in this order with the changed rows: K34, D17, D20, S30, V14, E13 to E16, H50, H56, H51 to X16.
+
+| ID | Chain | Step | Reqs | Files | Uses | Refs | Proof |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| K34 | skeleton | Give a test the log lines of its process | - | crates/kit/src/log.rs, crates/kit/tests/log.rs | - | - | `cargo test -p yw-kit --test log --locked` |
+| D20 | skeleton | Continue after a fault of a frame or of the frame bus | R-261 | services/detection/src/run.rs, services/detection/tests/detect.rs | crates/framebus/src/unix.rs#FrameReader, crates/framebus/src/unix.rs#FrameWriter, crates/kit/src/clock.rs#Clock, crates/kit/src/log.rs#capture, services/detection/src/host.rs#Host, crates/adapter-api/src/report.rs#AdapterError, tests/fixtures/models/ | docs/reference/digest/cards/video-to-alert-pipeline.md | `cargo test -p yw-detection --test detect --locked` |
+| S30 | skeleton | Replace the triggers of an event with those of a higher revision | R-153 | crates/store/src/events.rs, crates/store/tests/event_revisions.rs | crates/store/src/db.rs#Db, crates/store/tests/common/mod.rs, crates/types/src/event.rs#Event | docs/reference/digest/cards/health-and-alert-delivery.md | `cargo test -p yw-store --test event_revisions --locked` |
+| V14 | skeleton | Close the SRTP port of go2rtc | R-180 | services/stream/src/go2rtc.rs, services/stream/tests/go2rtc.rs | - | docs/reference/digest/cards/security-and-privacy.md | `cargo test -p yw-stream --test go2rtc --locked` |
+| H56 | skeleton | Log the refused requests of the API | - | services/api/src/app.rs, services/api/tests/api_errors.rs | services/api/src/app.rs#ApiError, crates/store/src/db.rs#StoreError, crates/store/src/db.rs#Db, crates/types/src/problem.rs#Problem, crates/kit/src/log.rs#capture | docs/reference/digest/cards/services-architecture.md | `cargo test -p yw-api --test api_errors --locked` |
+| M13 | motion-level, before M04 | Count the frames that the frame bus refuses | R-240 | services/motion/src/run.rs, services/motion/tests/decode.rs | crates/framebus/src/unix.rs#FrameWriter | docs/reference/digest/cards/video-to-alert-pipeline.md | `cargo test -p yw-motion --test decode --locked` |
+
+| Row | Change |
+| --- | --- |
+| D17 | Uses: add `crates/kit/src/log.rs#capture`, `crates/adapters/cpu/src/lib.rs#register`, `crates/adapter-api/src/registry.rs#Registry`, `crates/adapter-api/src/infer.rs#InferenceAdapter`, `crates/adapter-api/src/report.rs#AdapterError`, `crates/types/src/topic.rs#TopicFilter` |
+| E14, E15 | Uses: add `crates/kit/src/log.rs#capture` |
+| H50 | Uses: remove `crates/store/src/db.rs#StoreError` |
+| H53, H55 | Refs: add `docs/reference/digest/cards/intrusion-rules.md` |
+
+- `chains.sh --check --strict` passes with these rows: 144 chains, 477 steps, 96 in `skeleton`, 14 waves, critical path 181.
+- H56 has no requirement row. Its tests prove the row Log of Defaults in `requirements.md`.
+
+### Notes of later chains
+
+| Chain | Note |
+| --- | --- |
+| `kit-bus` (K05) | K05 keeps `capture`, `Capture` and `Line` of K34 (G-P2) |
+| `kit-bus` (K03) | The first test with a broker that is stopped asserts the line "a message was not sent" of one service (G-P5) |
+| `rules-event` (R12) | The store accepts each higher revision (G-P8). G-N4 stays |
+| `engine-live` (E03) | An error of `open_events` is logged with `reason = ?error` (G-P7) |
+| `motion-level` (M13) | `unsent`, and `sent` in the shift line (G-P14) |
+| `api-live`, to decide before the chain starts | go2rtc 1.11.0 has two public STUN servers as the default of `webrtc.ice_servers`. The chain decides if the settings get an empty list (ST-50) |
+
+### Not tested
+
+- K34 in `yw-kit`, and with a service. The trial crate has the same code and lints.
+- S30 with `sqlx` on SQLite and PostgreSQL.
+- The state of each camera of G-P4 with two cameras. The saved tests of the faults have one camera.
+- The time limit of G-P13 with go2rtc and a camera that stops. The argument is in the committed code of A33.
+- go2rtc with an empty `ice_servers` list.
+- H56, and H50 without `From<StoreError>`.
+- M13.
+
+### Documents to change
+
+| File | Change |
+| --- | --- |
+| `decisions.md` | This revision. G-B17: add "changed by G-P2". G-L8: add "changed by G-P11". Row S25 of "Forms: store" of Revision 12: add "changed by G-P8" |
+| `standards.md`, `guardrails.md` | No change |
+| `architecture.md` | The list of decision IDs at the top. Kit functions: `log::capture` (K34). "Rust interfaces of `skeleton`": the paragraph above the table; a new row for `capture`; the rows `StoreError`, "`events.rs` of `yw-store`", "`CameraStreams`, `settings`", "Camera task of the motion service", `RegionInput`, "`Host`, `Found`", "Task of the detection service", "`app.rs`, `openapi.rs` of the API" |
+| `requirements.md` | The list of decision IDs at the top. The rows of "New and changed requirements" |
+| `plan.md` | The new and changed rows. Notes of K34, D17, D20, S30, V14, H50, H56, M13, S26, K05, K03, R12, E03 and `api-live`. The sizes. The output of `chains.sh` under Waves |
