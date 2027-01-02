@@ -1,6 +1,6 @@
 # Requirements: my-feature
 
-`D0` to `D18`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20`, `G-F1` to `G-F11`, `G-G1` to `G-G20`, `G-H1` to `G-H18`, `G-I1` to `G-I15`, `G-J1` to `G-J14`, `G-K1` to `G-K22`, `G-L1` to `G-L24` and `G-M1` to `G-M12` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
+`D0` to `D18`, `A1` to `A46`, `G-A1` to `G-A11`, `G-B1` to `G-B20`, `G-C1` to `G-C13`, `G-D1` to `G-D12`, `G-E1` to `G-E20`, `G-F1` to `G-F11`, `G-G1` to `G-G20`, `G-H1` to `G-H18`, `G-I1` to `G-I15`, `G-J1` to `G-J14`, `G-K1` to `G-K22`, `G-L1` to `G-L24`, `G-M1` to `G-M12`, `G-N1` to `G-N6` and `G-P1` to `G-P14` are entries of `decisions.md`. `D-n` is a decision of `architecture.md`.
 "Set clock" is a test clock that the test moves. "Fixture" is a small file in `tests/fixtures/`.
 A table column with a number and "start value" is a default that the user can change.
 
@@ -143,8 +143,8 @@ Sentences of the triggers (R-039):
 | --- | --- | --- | --- |
 | R-150 | The store must create and update its schema at the start. | S1-R131, A4, G-L3, G-M2, G-N3 | An empty database gets all migrations; a second start changes nothing; a newer schema than the program gives `schema_too_new`; two starts at the same time give one schema |
 | R-151 | The store must run on SQLite and on PostgreSQL. | S1-R131, S1-I66, A4 | The same test set passes on both |
-| R-152 | An event save must be complete before the call returns. | S1-R34, S1-R167, G-N4 | After the call, a new connection reads the event with its reason; a failed write returns an error and leaves no part; triggers of one time are read in the order of the names of their kinds |
-| R-153 | The store must keep event revisions and trigger rows with no copy. | S1-X48, ST-36 | The same event revision two times gives one event; an older revision after a newer one changes nothing |
+| R-152 | An event save must be complete before the call returns. | S1-R34, S1-R167, G-N4, G-P7 | After the call, a new connection reads the event with its reason; a failed write returns an error and leaves no part; triggers of one time are read in the order of the names of their kinds; an `events` row with no trigger row is not read |
+| R-153 | The store must keep event revisions and trigger rows with no copy. | S1-X48, ST-36, G-P8 | The same event revision two times gives one event; an older revision after a newer one changes nothing; a higher revision replaces the start and all triggers, also when its first trigger is earlier, when a trigger of a saved kind has changed, and when a kind is gone |
 | R-154 | The store must keep an index of recording files that ignores a repeat. | S1-R117, S1-R56 | The same file name two times gives one row; a query for a camera and period gives the files in time order |
 | R-155 | The store must keep motion levels for as long as the video. | S1-R233, S1-C61 | When the last file of a period is deleted, its levels go; levels with video stay |
 | R-156 | Events and tracks must go after 90 days, except saved events. | S1-C71, A45 | At day 91 an event and its tracks are gone; a saved event of the same age has its entry and its tracks |
@@ -161,7 +161,7 @@ Sentences of the triggers (R-039):
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-180 | The service must connect to RTSP and ONVIF cameras with H.264 and H.265 through go2rtc. | S1-R09, S1-R114, G-L8 | For a camera with two addresses, the go2rtc settings have `{camera}_high` and `{camera}_low`; both codecs give `online`; an address with another scheme than `rtsp`, `rtsps` or `onvif` gives `unsupported_address` |
+| R-180 | The service must connect to RTSP and ONVIF cameras with H.264 and H.265 through go2rtc. | S1-R09, S1-R114, G-L8, G-P10, G-P11 | For a camera with two addresses, the go2rtc settings have `{camera}_high` and `{camera}_low`; both codecs give `online`; an address with another scheme than `rtsp`, `rtsps` or `onvif` gives `unsupported_address`; a scheme that is not in lower case, and an empty address, give `unsupported_address`; the settings have `srtp` with an empty `listen` |
 | R-181 | The service must connect again in less than 30 seconds after a camera returns. | S1-C04 | With the set clock, waits between attempts never exceed 10 s; `online` follows the first good frame |
 | R-182 | The service must publish the state, size, codec and rate of each camera. | S1-R99, S1-X26 | A fixture stream of 15 frames per second publishes `fps` 15, tolerance 1 |
 | R-183 | The service must give each frame a time. | S1-R186, S1-I43 | Frame times rise and differ from the capture time of the stream by less than 0.5 s |
@@ -212,7 +212,7 @@ Sentences of the triggers (R-039):
 
 | ID | Requirement | Source | Acceptance check |
 | --- | --- | --- | --- |
-| R-240 | The service must decode the low-resolution stream and use the newest frame. | S1-R187, S1-R208, S1-R209, G-L10, G-L11 | With a slow consumer, the next frame is the newest; the drop count rises; a stream whose time moves more than 5 s from the clock is opened again |
+| R-240 | The service must decode the low-resolution stream and use the newest frame. | S1-R187, S1-R208, S1-R209, G-L10, G-L11, G-P14 | With a slow consumer, the next frame is the newest; the drop count rises; a stream whose time moves more than 5 s from the clock is opened again; the line of a stream that ends, and the shift line, have the numbers of sent and of refused frames |
 | R-241 | The service must hide privacy masks before any analysis. | S1-R188, S1-X28, D4 | Motion only inside a mask gives level 0; the frames on the frame bus are black inside the mask |
 | R-242 | The service must measure the motion level from 0 to 100 one time each second. | S1-C61, A21, D-13 | A change of 10% of the unmasked pixels gives 10, tolerance 1; one message for each second |
 | R-243 | Small changes and light changes over the full image must give level 0. | S1-R189, D-13 | A change of 0.1% gives 0; a brightness step on all pixels gives 0 |
@@ -634,14 +634,14 @@ Columns: **0** empty and zero; **Inv** invalid and non-finite; **Lim** bounds an
 | R-147 | n/a | D | the end time is exclusive | second open: the later end time | n/a | an open call at the end time finishes | n/a | set clock | join and worker listener |
 | R-149 | absent or empty setting: its default | bad address: exit 2 with the code | n/a | second signal: no effect | n/a | broker away: the program tries again (R-130), and a signal stops it with exit 0 | n/a | n/a | twelve programs |
 | R-150, R-151 | empty database | file that is not a database: `database_error`, and the file does not change | write lock of the SQLite file held by another program for more than 5 s: `database_error` | second start: no change | migrations in number order | a failed migration rolls back | n/a | n/a | SQLite and PostgreSQL |
-| R-152, R-153 | event with no trigger refused | D | reason 1,000 characters | D | revisions rise | D | quotes and `%` in names are kept | microseconds kept | both databases |
+| R-152, R-153 | event with no trigger refused | `events` row with no trigger row: not read | reason 1,000 characters | D | revisions rise | D | quotes and `%` in names are kept | microseconds kept | both databases |
 | R-154, R-155, R-161 | no rows: empty list | end before start: `out_of_range` | D | D | oldest first | D | n/a | a file that overlaps the period border is in | both databases |
 | R-156, R-157, R-162 | nothing to delete: 0 | n/a | exactly 90 and 365 days stay | D | oldest first, groups of 1,000 | a stop continues at the next run | n/a | age from the event end | both databases |
 | R-158 | empty password refused | D | password 12 to 256 characters | equal user name: `name_taken` | n/a | D | names in Unicode NFC | D | n/a |
 | R-159, R-160 | D | D | D | D | D | D | D | D | both databases |
 | R-163 | no row: empty list | D | D | the same save two times: one row | D | both changes or none | the address is compared byte for byte | n/a | both databases |
 | R-164 | user with no subscription: only the user goes | unknown user: refused | n/a | second delete: `not_found` | n/a | both deletes or none | n/a | n/a | both databases |
-| R-180, R-187 | no low address: `no_low_stream` | bad address: `invalid_address` | port 1 to 65535 | same address two times: `camera_exists` | n/a | one good stream: result for each | password characters are escaped in the URL | n/a | RTSP and ONVIF |
+| R-180, R-187 | no low address: `no_low_stream` | bad address: `invalid_address`; in the go2rtc settings, another scheme, a scheme not in lower case or an empty address: `unsupported_address` | port 1 to 65535 | same address two times: `camera_exists` | n/a | one good stream: result for each | password characters are escaped in the URL | n/a | RTSP and ONVIF |
 | R-181 to R-185 | stream with no frame: `stale_frame` | n/a | waits as in the row | n/a | n/a | n/a | n/a | a camera clock in the past: hub time used | n/a |
 | R-186, R-188, R-189 | none found: empty list | damaged answer ignored | 5 s search | one device with two answers: one row | by address | talk ends when the connection ends | n/a | n/a | guest: talk refused |
 | R-190 | empty user name: call with no sign-in | camera gives no time: hub time is used | password of 256 characters | each call has a new nonce | n/a | n/a | password bytes are UTF-8; names are escaped in XML | whole seconds, UTC | camera with and with no password |
