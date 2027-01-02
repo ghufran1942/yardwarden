@@ -77,7 +77,7 @@ Domain: home video platform with network services, personal video data and machi
 | ST-52 | Services talk through the messages and routes in `architecture.md`. A service crate never depends on another service crate. | S1-R98, S1-I05 | archtest: the dependency graph has no edge between two crates in `services/` |
 | ST-53 | Web pages import data access from `web/src/api/` only. The service worker does not call `fetch`. | S1-I05 | lint: eslint `no-restricted-globals` for `fetch`, `WebSocket`, `EventSource` outside `web/src/api/` |
 | ST-54 | Each page has labels, roles and contrast that pass the automatic check. A state shown by colour has a second sign. | S1-R236 | lint: eslint `jsx-a11y/recommended`; archtest: `axe` finds no violation on each page test; the required test list has a line for each page |
-| ST-55 | The user text of alerts, errors and pages is plain English and is in text files only. | S1-R42, S1-R255 | review: a diff adds user text outside `web/src/text/`, `crates/rules/src/reason.rs` and `crates/types/src/problem.rs` |
+| ST-55 | The text that a person reads in a page, an alert or a push message is plain English and is in text files only. The `detail` and the `title` of a `Problem`, and the text of an error type, are for a developer: the code that finds the fault writes them, and no page, alert or push message shows them. | S1-R42, S1-R255; `decisions.md` G-G5, G-Q5 | review: a diff adds text for a page, an alert or a push message outside `web/src/text/` and `crates/rules/src/reason.rs`, or a diff in `web/src/` shows the `detail` or the `title` of a `Problem` |
 | ST-56 | One version number applies to all crates, the web pages, the worker and the images. | S1-R295 | archtest: the versions in `Cargo.toml`, `web/package.json` and `worker/pyproject.toml` are equal |
 | ST-57 | A message type changes only by an added optional field. | S1-R179 | archtest: each JSON sample in `crates/types/tests/samples/` still parses |
 | ST-58 | Each crate uses the workspace lint tables. `crates/framebus` and `crates/adapters/*` have a copy that differs only in `unsafe_code`. `crates/store/clippy.toml` repeats each key of the root `clippy.toml`. No other `clippy.toml` or `.clippy.toml` exists. | `decisions.md` G-A5, G-C4; ST-02, ST-05, ST-17, ST-24 | archtest: `lints` finds `[lints] workspace = true` in each other member, equal copies, equal `clippy.toml` keys, no third file `clippy.toml` or `.clippy.toml`, and each path of ST-17 in the correct list of `crates/store/clippy.toml` |
@@ -105,7 +105,7 @@ Domain: home video platform with network services, personal video data and machi
 | `services/alert/src/decide.rs` | Path choice |
 | `services/playback/src/bars.rs` | Timeline bars |
 | `services/models/src/score.rs` | Comparison figures |
-| `web/src/logic/` | Motion focus layout, timeline scale, mask cover, box overlay |
+| `web/src/logic/` | Motion focus layout, timeline scale, mask cover, box overlay, time text |
 | `worker/src/yw_worker/split.py`, `worker/src/yw_worker/coco.py` | Data split, label format |
 
 ## Outbound modules
